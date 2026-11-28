@@ -82,11 +82,12 @@
   .lupan-v2 .lupan-dial-wrap { width: min(100%, 560px); min-width: 0; }
   .lupan-v2 .lupan-intro { padding-top: 6px; }
 }
-@media (max-width: 560px) {
-  .lupan-v2 { overflow-x: clip; }
-  .lupan-v2 .lupan-lab { width: 100%; margin-left: 0; padding-bottom: 36px; box-sizing: border-box; }
+@media (max-width: 760px) {
+  .lupan-lab.lupan-v2 { width: 100%; max-width: 100%; margin-left: 0; padding-bottom: 36px; box-sizing: border-box; overflow-x: clip; }
   .lupan-v2 .lupan-stage { gap: 10px; }
   .lupan-v2 .lupan-dial-wrap { width: min(100%, 360px); margin-inline: auto; }
+}
+@media (max-width: 560px) {
   .lupan-v2 .lupan-intro h2 { font-size: 22px; white-space: normal; }
   .lupan-v2 .lupan-current-key b { font-size: 24px; }
   .lupan-v2 .lupan-scale-option-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
