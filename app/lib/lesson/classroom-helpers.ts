@@ -107,3 +107,10 @@ export function buildMelodySections(
 
   return null;
 }
+
+/** 识别教室触控大屏上的水平滑动翻页手势：返回 1（向左滑→下一页）、-1（向右滑→上一页）或 0（忽略）。 */
+export function detectHorizontalSwipe(dx: number, dy: number, elapsedMs: number): -1 | 0 | 1 {
+  if (elapsedMs > 850 || Math.abs(dx) < 64) return 0;
+  if (Math.abs(dy) > Math.abs(dx) * 0.5) return 0;
+  return dx < 0 ? 1 : -1;
+}

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getPianoAudioContext, loadPianoSampler, playPianoSample, type PianoSampler } from "../../lib/lesson/piano-sampler";
+import type { MediaRole } from "../../lib/lesson/local-media-store";
 import { WorkbenchIcon } from "../WorkbenchIcon";
 
 export type PenKind = "red" | "blue" | "highlight" | "eraser";
@@ -146,18 +147,27 @@ export function AnnotationToolbar({
       <button type="button" className={pen === "eraser" ? "is-active" : ""} onClick={() => onPenChange("eraser")}>橡皮</button>
       <button type="button" disabled={!hasStrokes} onClick={onUndo}>撤销</button>
       <button type="button" disabled={!hasStrokes} onClick={onClear}>清屏</button>
+      <span className="annot-lock-tip">画笔已锁定画面防滚动错位</span>
       <button type="button" className="is-done" onClick={onClose}>收起画笔</button>
     </div>
   );
 }
 
-export type LocalMediaItem = { id: string; name: string; kind: "audio" | "video"; url: string };
+export type LocalMediaItem = { id: string; name: string; kind: "audio" | "video"; role: MediaRole; url: string; persisted?: boolean };
 
-/** 本地音视频挂载条：老师直接拖入本机原曲 MP3/MP4 在课件内播放，不上传服务器、零版权风险。 */
+const MEDIA_ROLE_LABEL: Record<MediaRole, string> = {
+  original: "原曲",
+  accomp: "伴奏",
+  video: "视频",
+  other: "素材",
+};
+
+/** 本地音视频挂载条：老师直接挂载本机原曲 MP3/伴奏/视频在课件内播放，本机持久化绑定本课，不上传服务器。 */
 export function LocalMediaDock({
   items,
   activeId,
   onSelect,
+  onRoleChange,
   onRemove,
   onAddClick,
   onClose,
@@ -165,6 +175,7 @@ export function LocalMediaDock({
   items: LocalMediaItem[];
   activeId: string | null;
   onSelect: (id: string) => void;
+  onRoleChange: (id: string, role: MediaRole) => void;
   onRemove: (id: string) => void;
   onAddClick: () => void;
   onClose: () => void;
@@ -187,8 +198,8 @@ export function LocalMediaDock({
   return (
     <aside className="present-media-dock" aria-label="本地原曲音视频">
       <header className="present-media-head">
-        <strong>本地音视频</strong>
-        <small>仅在本机浏览器播放，不上传</small>
+        <strong>本地原曲与伴奏</strong>
+        <small>{items.some((item) => item.persisted) ? "已绑定本课 · 本机保存不上传" : "仅在本机浏览器播放，不上传"}</small>
         <button type="button" onClick={onAddClick}>+ 添加文件</button>
         <button type="button" aria-label="收起本地音视频" onClick={onClose}><WorkbenchIcon name="close" /></button>
       </header>
@@ -196,7 +207,10 @@ export function LocalMediaDock({
         <div className="present-media-tabs">
           {items.map((item) => (
             <span key={item.id} className={`present-media-chip${item.id === current?.id ? " is-active" : ""}`}>
-              <button type="button" onClick={() => onSelect(item.id)} title={item.name}>{item.name}</button>
+              <button type="button" onClick={() => onSelect(item.id)} title={item.name}>
+                <em className={`media-role-tag is-${item.role}`}>{MEDIA_ROLE_LABEL[item.role]}</em>
+                {item.name}
+              </button>
               <button type="button" className="is-rm" aria-label={`移除 ${item.name}`} onClick={() => onRemove(item.id)}>×</button>
             </span>
           ))}
@@ -209,6 +223,14 @@ export function LocalMediaDock({
           ) : (
             <audio key={current.id} ref={(el) => { mediaRef.current = el; }} src={current.url} controls />
           )}
+          <div className="present-media-opts">
+            <span>标记</span>
+            {(["original", "accomp", "video", "other"] as MediaRole[]).map((role) => (
+              <button key={role} type="button" className={current.role === role ? "is-active" : ""} onClick={() => onRoleChange(current.id, role)}>
+                {MEDIA_ROLE_LABEL[role]}
+              </button>
+            ))}
+          </div>
           <div className="present-media-opts">
             <span>倍速</span>
             {[0.75, 0.85, 1, 1.25].map((value) => (
@@ -223,7 +245,7 @@ export function LocalMediaDock({
           </div>
         </div>
       ) : (
-        <p className="present-media-empty">点击“+ 添加文件”挂载本机原曲录音、伴奏或交响乐视频，上欣赏课无需切出全屏。</p>
+        <p className="present-media-empty">点击“+ 添加文件”挂载本机原曲、伴奏或交响乐视频；自动绑定到本课，下次进入直接播放。</p>
       )}
     </aside>
   );
@@ -473,5 +495,117 @@ export function TeleprompterCard({
         {boardNote && <p className="present-tele-board"><b>板书设计</b><span>{boardNote}</span></p>}
       </div>
     </aside>
+  );
+}
+
+export type ClassroomKnowledgePoint = {
+  name: string;
+  label: string;
+  groupName: string;
+  hue: "pine" | "ochre" | "brick" | "ink" | "teal";
+  fromScore: boolean;
+  defs: Array<{ label: string; text: string; page?: number; book?: string }>;
+  bars: number[];
+  relatedWorks: string[];
+};
+
+/** 课上知识点速查卡：直接把芽谱知识图谱里的教材定义、谱面小节位置与关联作品投给全班看。 */
+export function KnowledgeDrawer({
+  points,
+  selectedName,
+  highlightedName,
+  onSelect,
+  onToggleHighlight,
+  onClose,
+}: {
+  points: ClassroomKnowledgePoint[];
+  selectedName: string | null;
+  highlightedName: string | null;
+  onSelect: (name: string) => void;
+  onToggleHighlight: (point: ClassroomKnowledgePoint) => void;
+  onClose: () => void;
+}) {
+  const active = points.find((item) => item.name === selectedName) ?? points[0] ?? null;
+  return (
+    <aside className="present-knowledge-panel" role="dialog" aria-label="本课知识点速查卡">
+      <header className="present-tele-head">
+        <strong>本课知识点速查（{points.length} 项）</strong>
+        <button type="button" aria-label="收起知识点卡" onClick={onClose}><WorkbenchIcon name="close" /></button>
+      </header>
+      <div className="present-knowledge-chips">
+        {points.map((pt) => (
+          <button
+            key={pt.name}
+            type="button"
+            className={`pk-chip hue-${pt.hue}${active?.name === pt.name ? " is-active" : ""}`}
+            onClick={() => onSelect(pt.name)}
+          >
+            {pt.label}
+          </button>
+        ))}
+      </div>
+      {active ? (
+        <div className="present-knowledge-body">
+          <div className="pk-title-row">
+            <h3>{active.label}</h3>
+            <span className={`pk-group hue-${active.hue}`}>{active.groupName}</span>
+            <small>{active.fromScore ? "从乐谱识别" : "教材标注"}</small>
+          </div>
+          {active.bars.length > 0 && (
+            <div className="pk-bars-row">
+              <span>本曲谱面出现：第 {active.bars.slice(0, 8).map((b) => b + 1).join("、")}{active.bars.length > 8 ? ` 等 ${active.bars.length} 个` : " "}小节</span>
+              <button
+                type="button"
+                className={highlightedName === active.name ? "is-on" : ""}
+                onClick={() => onToggleHighlight(active)}
+              >
+                {highlightedName === active.name ? "取消谱面高亮" : "在谱面高亮"}
+              </button>
+            </div>
+          )}
+          {active.defs.length > 0 ? (
+            <dl className="pk-defs">
+              {active.defs.map((def, idx) => (
+                <div key={idx}>
+                  <dt>{def.label}</dt>
+                  <dd>
+                    {def.text}
+                    {(def.book || def.page) && <small>（{[def.book, def.page ? `第 ${def.page} 页` : ""].filter(Boolean).join(" ")}）</small>}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="pk-empty">本册教材已将「{active.label}」标为本课音乐要素，可结合谱例与音频引导学生现场听辨。</p>
+          )}
+          {active.relatedWorks.length > 0 && (
+            <p className="pk-related">
+              <b>教材里同知识点曲目：</b>
+              {active.relatedWorks.join("、")}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="pk-empty">本课暂未关联知识点卡片。</p>
+      )}
+    </aside>
+  );
+}
+
+/** 翻页笔 B 键黑屏纯听幕布：用于音乐课“闭眼聆听、不看屏幕”，不中断任何正在播放的音频。 */
+export function BlackoutCurtain({ workName, onDismiss }: { workName: string; onDismiss: () => void }) {
+  return (
+    <div
+      className="present-blackout"
+      role="dialog"
+      aria-modal="true"
+      aria-label="黑屏纯听模式"
+      onClick={onDismiss}
+    >
+      <div className="present-blackout-inner">
+        <strong>闭眼聆听 · {workName}</strong>
+        <p>按 B 键、Esc 或轻点屏幕任意位置恢复画面（音频播放不会中断）</p>
+      </div>
+    </div>
   );
 }

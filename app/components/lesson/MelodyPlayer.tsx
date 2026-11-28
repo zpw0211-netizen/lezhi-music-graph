@@ -175,7 +175,7 @@ const VISUALLY_HIDDEN = {
 /** Excerpts of one work: tabs when there are several themes, one player each. */
 type ScoreNotation = "jianpu" | "staff";
 
-export function MelodySet({ melodies, large, notationStyle = "jianpu" }: { melodies: Melody[]; large?: boolean; notationStyle?: ScoreNotation }) {
+export function MelodySet({ melodies, large, notationStyle = "jianpu", highlightedBars }: { melodies: Melody[]; large?: boolean; notationStyle?: ScoreNotation; highlightedBars?: number[] }) {
   const [index, setIndex] = useState(0);
   const melody = melodies[Math.min(index, melodies.length - 1)];
   return <div className="melody-set">
@@ -183,7 +183,7 @@ export function MelodySet({ melodies, large, notationStyle = "jianpu" }: { melod
       <SlidingIndicator activeKey={index} />
       {melodies.map((item, k) => <button key={k} type="button" role="tab" aria-selected={k === index} className={k === index ? "active" : ""} onClick={() => setIndex(k)}>{item.title ?? `片段 ${k + 1}`}</button>)}
     </div>}
-    <MelodyPlayer key={index} melody={melody} large={large} notationStyle={notationStyle} />
+    <MelodyPlayer key={index} melody={melody} large={large} notationStyle={notationStyle} highlightedBars={index === 0 ? highlightedBars : undefined} />
   </div>;
 }
 
@@ -200,7 +200,7 @@ function colorChain(ctx: AudioContext, color: PartColor, destination: AudioNode)
 /** When playback starts: the audio clock, the time beat 0 sounds and the length of a beat (合唱训练 times the singer against it). */
 export type PlaybackClock = { ctx: AudioContext; start: number; secondsPerBeat: number };
 
-export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundingNotes, partLevels, onPlayback, preferVocal, partColors }: {
+export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundingNotes, partLevels, onPlayback, preferVocal, partColors, highlightedBars }: {
   melody: Melody; large?: boolean; notationStyle?: ScoreNotation; onSoundingNotes?: (notes: number[], playing: boolean) => void;
   /** Volume of each part, 0–1, changeable while playing (合唱训练). Replaces the part checkboxes. */
   partLevels?: number[];
@@ -210,6 +210,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   preferVocal?: boolean;
   /** An instrument for each part (合唱训练 自己编): offered as the 分声部 timbre and chosen first, so the parts sound different. */
   partColors?: Array<PartColor | undefined>;
+  /** 知识点在当前谱面出现的小节号（从 0 开始），用于在讲谱时醒目标出。 */
+  highlightedBars?: number[];
 }) {
   const soundingCallback = useRef(onSoundingNotes);
   useEffect(() => { soundingCallback.current = onSoundingNotes; }, [onSoundingNotes]);
@@ -273,6 +275,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   const [loopEnd, setLoopEnd] = useState(() => Math.min(3, Math.max(0, melody.bars.length - 1)));
   const [loopActive, setLoopActive] = useState(false);
   const [loopPick, setLoopPick] = useState<"start" | "end">("start");
+  const [focusLoop, setFocusLoop] = useState(false);
+  const highlightedBarSet = useMemo(() => new Set(highlightedBars ?? []), [highlightedBars]);
   const pitchShift = singing ? 0 : transpose;
   // 人声支持 0.75× / 0.85× / 原速不变调带唱；乐器走自由速度滑块。
   const playTempo = singing ? Math.round(melody.bpm * vocalRate) : tempo;
@@ -460,7 +464,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     const observer = new ResizeObserver(schedule);
     observer.observe(score);
     return () => { clearTimeout(frame); observer.disconnect(); };
-  }, [notationStyle, view, lines, barsPerRow, noteFit]);
+  }, [notationStyle, view, lines, barsPerRow, noteFit, focusLoop, loopStart, loopEnd]);
 
   /** Unlock audio and load the chosen instrument; null when the request was superseded. */
   const prepareAudio = async (request: number) => {
@@ -1087,7 +1091,14 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       <button type="button" className="melody-follow-go" disabled={loadingSampler || !!follow} onClick={() => (loopActive ? stop() : void playFrom(loopRange.start, loopRange.end, true))}>
         {loopActive ? "■ 停止循环" : "↻ 循环播放"}
       </button>
-      <small>也可直接点击下方谱面任意小节选起止范围；平时点击任意小节可直接从该小节起播。</small>
+      {notationStyle !== "staff" && <button type="button" className={`melody-focus-btn${focusLoop ? " is-on" : ""}`} onClick={() => setFocusLoop((on) => !on)}>
+        {focusLoop ? "恢复全谱" : "放大聚焦选段"}
+      </button>}
+      <small>点击下方任意小节可选起止范围；「放大聚焦选段」只留所选小节满屏放大给后排看。</small>
+    </div>}
+    {focusLoop && !loopOpen && loopRange && notationStyle !== "staff" && <div className="melody-focus-banner">
+      <span>当前已聚焦放大：第 {loopRange.start + 1}–{loopRange.end + 1} 小节</span>
+      <button type="button" onClick={() => setFocusLoop(false)}>恢复全谱</button>
     </div>}
     {sections && <div className="melody-sections is-form" role="group" aria-label="曲式结构进度条">
       <span className="melody-sections-label">曲式结构</span>
@@ -1147,12 +1158,14 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       </>}
     </div>}
     {view === "line" && !rhythmOnly ? <MelodyLine notes={flats[0]} bars={melody.bars} phrases={phrases} current={current[0] ?? -1} activePhrase={follow ? follow.phrase : null} singing={follow?.kind === "sing"} beatRef={beatRef} /> :
-    <div ref={scoreRef} className={`melody-score${notationStyle === "staff" ? " is-staff" : ""}${melody.marks ? " has-marks" : ""}`} style={{ "--bars": barsPerRow, "--melody-fit": noteFit } as CSSProperties} role="img" aria-label={`${notationStyle === "staff" ? "五线谱" : "简谱"}旋律，共 ${melody.bars.length} 小节，${melody.key}，${displayMeter(melody.meter)} 拍`}>
+    <div ref={scoreRef} className={`melody-score${notationStyle === "staff" ? " is-staff" : ""}${melody.marks ? " has-marks" : ""}${focusLoop && loopRange && notationStyle !== "staff" ? " is-focused" : ""}`} style={{ "--bars": focusLoop && loopRange && notationStyle !== "staff" ? Math.min(Math.max(1, loopRange.end - loopRange.start + 1), 4) : barsPerRow, "--melody-fit": focusLoop && loopRange && notationStyle !== "staff" ? 1 : noteFit } as CSSProperties} role="img" aria-label={`${notationStyle === "staff" ? "五线谱" : "简谱"}旋律，共 ${melody.bars.length} 小节，${melody.key}，${displayMeter(melody.meter)} 拍`}>
       {notationStyle === "staff" ? <StaffNotation melody={melody} lines={lines as MelodyLineData[]} current={current} offsets={offsets} width={staffRoom} height={staffHeight} activePhrase={activePhrase} large={large} /> : melody.bars.map((_, barIndex) => {
+        if (focusLoop && loopRange && (barIndex < loopRange.start || barIndex > loopRange.end)) return null;
         const inLoop = Boolean((loopOpen || loopActive) && loopRange && barIndex >= loopRange.start && barIndex <= loopRange.end);
+        const isPointBar = highlightedBarSet.has(barIndex);
         const dimmed = Boolean((activePhrase && (barIndex < activePhrase.startBar || barIndex >= activePhrase.endBar))
-          || (loopActive && loopRange && (barIndex < loopRange.start || barIndex > loopRange.end)));
-        return <span key={barIndex} className={`melody-bar${melody.marks?.[barIndex] ? " has-mark" : ""}${canLoop ? " is-clickable" : ""}${inLoop ? " is-loop-bar" : ""}${dimmed ? " is-dim" : ""}`} onClick={canLoop ? () => onBarClick(barIndex) : undefined} title={canLoop ? (loopOpen ? `点击设为循环${loopPick === "start" ? "起" : "止"}点（第 ${barIndex + 1} 小节）` : `点击从第 ${barIndex + 1} 小节起播`) : undefined}>
+          || (loopActive && loopRange && !focusLoop && (barIndex < loopRange.start || barIndex > loopRange.end)));
+        return <span key={barIndex} className={`melody-bar${melody.marks?.[barIndex] ? " has-mark" : ""}${canLoop ? " is-clickable" : ""}${inLoop ? " is-loop-bar" : ""}${isPointBar ? " is-point-bar" : ""}${dimmed ? " is-dim" : ""}`} onClick={canLoop ? () => onBarClick(barIndex) : undefined} title={canLoop ? (loopOpen ? `点击设为循环${loopPick === "start" ? "起" : "止"}点（第 ${barIndex + 1} 小节）` : `点击从第 ${barIndex + 1} 小节起播`) : undefined}>
         {melody.marks?.[barIndex] && <b className="melody-mark">{melody.marks[barIndex]}</b>}
         {lines.map((line, voice) => {
           const rowStart = Math.floor(barIndex / barsPerRow) * barsPerRow;

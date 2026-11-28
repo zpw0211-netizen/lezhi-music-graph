@@ -275,7 +275,7 @@ export type LessonPrepPack = {
   workId: string;
   workName: string;
   exportedAt: string;
-  model?: "reflective" | "regular";
+  model?: "reflective" | "regular" | "score";
   saved: LessonPrepSavedData;
 };
 
@@ -285,7 +285,7 @@ const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 export function serializeLessonPrepPack(input: {
   workId: string;
   workName: string;
-  model?: "reflective" | "regular";
+  model?: "reflective" | "regular" | "score";
   saved: LessonPrepSavedData;
   exportedAt?: string;
 }): string {
@@ -360,7 +360,7 @@ export function parseLessonPrepPack(
     }
     if (slides.length > 0) cleanSaved.customSlides = slides;
   }
-  const model = obj.model === "regular" || obj.model === "reflective" ? obj.model : undefined;
+  const model = obj.model === "regular" || obj.model === "reflective" || obj.model === "score" ? obj.model : undefined;
   return {
     ok: true,
     pack: {

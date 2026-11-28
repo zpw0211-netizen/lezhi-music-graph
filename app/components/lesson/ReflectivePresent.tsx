@@ -5,11 +5,12 @@
 // 文字脚本来自 lib/lesson/reflective.ts 与 lib/lesson/regular.ts；谱例、旋律、插图按本课数据有无决定是否出现，缺数据的页面自动跳过。
 // 老师可在“备课”里改课型、隐藏页面、改写提问；这些只存在本机浏览器（localStorage），不影响别人。
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent, CSSProperties, ReactNode } from "react";
-import { flushSync } from "react-dom";
+import type { ChangeEvent, CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { MelodySet } from "./MelodyPlayer";
-import { AnnotationLayer, AnnotationToolbar, LocalMediaDock, PodiumToolkit, TeleprompterCard, type LocalMediaItem, type PenKind, type Stroke } from "./ClassroomExtras";
+import { AnnotationLayer, AnnotationToolbar, BlackoutCurtain, KnowledgeDrawer, LocalMediaDock, PodiumToolkit, TeleprompterCard, type ClassroomKnowledgePoint, type LocalMediaItem, type PenKind, type Stroke } from "./ClassroomExtras";
 import { applySlideOrder, compressSlideImage, createCustomSlide, downloadLessonPrepPack, exportClassroomSummaryPng, moveSlideKey, parseLessonPrepPack, serializeLessonPrepPack, type CustomSlide } from "../../lib/lesson/classroom-export";
+import { detectHorizontalSwipe } from "../../lib/lesson/classroom-helpers";
+import { deleteStoredMedia, inferMediaRole, listStoredMedia, saveStoredMedia, updateStoredMediaRole, type MediaRole } from "../../lib/lesson/local-media-store";
 import type { Melody } from "../../lib/lesson/melodies";
 import { WorkbenchIcon } from "../WorkbenchIcon";
 import { ExplorationPage } from "../exploration/ExplorationPage";
@@ -71,12 +72,22 @@ function phrased(value: string): ReactNode {
     return <span key={index} className={key ? "reflect-word is-key" : "reflect-word"}>{word}</span>;
   });
 }
-type Model = "reflective" | "regular";
-const MODELS: Record<Model, string> = { reflective: "反思型课堂", regular: "常规课" };
-// 课堂模式是老师的习惯，所有课共用一个设置。
+type Model = "regular" | "score" | "reflective";
+const MODELS: Record<Model, string> = { regular: "常规课", score: "极简讲谱", reflective: "反思型课堂" };
+const SCORE_STAGES: Array<{ key: StageKey; name: string; theme: string; minutes: number }> = [
+  { key: "construct", name: "极简讲谱", theme: "谱面直讲 · 知识点联动", minutes: 35 },
+  { key: "summary", name: "原谱对照", theme: "教材谱例原图", minutes: 5 },
+];
+// 课堂模式是老师的习惯，所有课共用一个设置；新用户默认进入最贴近常态课的“常规课”。
 const MODEL_KEY = "yapu-lesson-model";
 const readModel = (): Model => {
-  try { return window.localStorage.getItem(MODEL_KEY) === "regular" ? "regular" : "reflective"; } catch { return "reflective"; }
+  try {
+    const raw = window.localStorage.getItem(MODEL_KEY);
+    if (raw === "reflective" || raw === "score" || raw === "regular") return raw;
+    return "regular";
+  } catch {
+    return "regular";
+  }
 };
 const readSaved = (key: string): Saved | null => {
   try { return JSON.parse(window.localStorage.getItem(key) ?? "null") as Saved | null; } catch { return null; }
@@ -119,14 +130,17 @@ const DESIGN_NOTES: Record<string, string> = {
   "r-quiz": "以小测验做即时评价，检验核心知识。",
   "r-review": "按四项核心素养回顾本课，学生自评，教师小结。",
   "r-homework": "布置课后巩固与延伸任务。",
+  "s-score": "极简讲谱模式：超大谱面直讲，点击小节起播或圈选 2–4 小节「放大聚焦选段」，上方胶囊可一键弹出本课知识点速查卡。",
+  "s-scan": "教材原谱扫描图对照，可配合画笔直接圈画重点记号。",
 };
 
 export function ReflectivePresent({
-  workId, bookKey, workName, workType, mode, grade, bookName, unitName, scorePage, creators, facts, melody, scores, tasks, questions, artUrl, assetUrl, notationStyle = "jianpu", onClose,
+  workId, bookKey, workName, workType, mode, grade, bookName, unitName, scorePage, creators, facts, melody, scores, tasks, questions, knowledgePoints = [], artUrl, assetUrl, notationStyle = "jianpu", onClose,
 }: {
   workId: string; bookKey?: string; workName: string; workType: string; mode?: string; grade?: number; bookName?: string; unitName: string;
   scorePage: number | null; creators: Array<{ id: string; label: string; value: string }>; facts: LessonFact[];
   melody?: Melody[]; scores: ScoreAsset[]; tasks: Array<{ text: string; focus: string[] }>; questions: Question[];
+  knowledgePoints?: ClassroomKnowledgePoint[];
   artUrl?: string; assetUrl: (path: string) => string; notationStyle?: "jianpu" | "staff"; onClose: () => void;
 }) {
   // 只在点开上课模式后渲染（浏览器端），可以直接读本机保存的备课设置。
@@ -151,7 +165,7 @@ export function ReflectivePresent({
   const slotArt = skin ? `art/skin/${skin}.webp` : saved.skin === "none" ? null : workArt;
   const script = useMemo(() => reflectiveScript({ workName, kind, grade, facts }), [facts, grade, kind, workName]);
   const regular = useMemo(() => regularScript({ workName, kind, grade, facts, melody: melody?.[0] }), [facts, grade, kind, melody, workName]);
-  const stages = model === "regular" ? REGULAR_STAGES : STAGES;
+  const stages = model === "regular" ? REGULAR_STAGES : model === "score" ? SCORE_STAGES : STAGES;
   const elements = useMemo(() => elementFacts(facts), [facts]);
   const culture = useMemo(() => cultureFacts(facts), [facts]);
 
@@ -171,30 +185,51 @@ export function ReflectivePresent({
 
   // 课堂互动：初听感知表的勾选、小组共识板、自评星级——本会话内自动暂存，防误退丢失，并支持一键导出课堂记录图。
   const sessionKey = `yapu-session:${storageKey}`;
-  const [sessionInit] = useState<{ picks: Record<string, string[]>; boards: string[]; stars: Record<string, number> }>(() => {
+  const [sessionInit] = useState<{ picks: Record<string, string[]>; boards: string[]; stars: Record<string, number>; quizPicks: Record<string, string> }>(() => {
     try {
       const raw = window.sessionStorage.getItem(sessionKey);
       if (raw) {
-        const parsed = JSON.parse(raw) as { picks?: Record<string, string[]>; boards?: string[]; stars?: Record<string, number> };
+        const parsed = JSON.parse(raw) as { picks?: Record<string, string[]>; boards?: string[]; stars?: Record<string, number>; quizPicks?: Record<string, string> };
         return {
           picks: parsed.picks ?? {},
           boards: Array.isArray(parsed.boards) && parsed.boards.length === 4 ? parsed.boards : ["", "", "", ""],
           stars: parsed.stars ?? {},
+          quizPicks: parsed.quizPicks ?? {},
         };
       }
     } catch { /* ignore */ }
-    return { picks: {}, boards: ["", "", "", ""], stars: {} };
+    return { picks: {}, boards: ["", "", "", ""], stars: {}, quizPicks: {} };
   });
   const [picks, setPicks] = useState<Record<string, string[]>>(sessionInit.picks);
   const [boards, setBoards] = useState<string[]>(sessionInit.boards);
   const [stars, setStars] = useState<Record<string, number>>(sessionInit.stars);
+  const [quizPicks, setQuizPicks] = useState<Record<string, string>>(sessionInit.quizPicks);
   useEffect(() => {
-    try { window.sessionStorage.setItem(sessionKey, JSON.stringify({ picks, boards, stars })); } catch { /* ignore */ }
-  }, [sessionKey, picks, boards, stars]);
+    try { window.sessionStorage.setItem(sessionKey, JSON.stringify({ picks, boards, stars, quizPicks })); } catch { /* ignore */ }
+  }, [sessionKey, picks, boards, stars, quizPicks]);
   const [exportNote, setExportNote] = useState("");
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const teleprompterOpenRef = useRef(false);
   useEffect(() => { teleprompterOpenRef.current = teleprompterOpen; }, [teleprompterOpen]);
+  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
+  const [selectedPointName, setSelectedPointName] = useState<string | null>(null);
+  const [highlightedPointName, setHighlightedPointName] = useState<string | null>(null);
+  const knowledgeOpenRef = useRef(false);
+  useEffect(() => { knowledgeOpenRef.current = knowledgeOpen; }, [knowledgeOpen]);
+  const [blackout, setBlackout] = useState(false);
+  const blackoutRef = useRef(false);
+  useEffect(() => { blackoutRef.current = blackout; }, [blackout]);
+  const highlightedBars = useMemo(
+    () => (highlightedPointName ? (knowledgePoints.find((pt) => pt.name === highlightedPointName)?.bars ?? []) : []),
+    [highlightedPointName, knowledgePoints],
+  );
+  const openKnowledgePoint = (name?: string) => {
+    if (name) setSelectedPointName(name);
+    setKnowledgeOpen(true);
+  };
+  const togglePointHighlight = (point: ClassroomKnowledgePoint) => {
+    setHighlightedPointName((prev) => (prev === point.name ? null : point.name));
+  };
   const customImageInputRef = useRef<HTMLInputElement | null>(null);
   const customImageTargetId = useRef<string | null>(null);
   const prepImportInputRef = useRef<HTMLInputElement | null>(null);
@@ -209,24 +244,55 @@ export function ReflectivePresent({
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const localMediaRef = useRef<LocalMediaItem[]>([]);
   useEffect(() => { localMediaRef.current = localMedia; }, [localMedia]);
+  // 载入本课持久化绑定在本机 IndexedDB 的原曲/伴奏/视频，刷新或换天进班直接就绪。
+  useEffect(() => {
+    let cancelled = false;
+    void listStoredMedia(workId).then((records) => {
+      if (cancelled || !records.length) return;
+      const loaded: LocalMediaItem[] = records.map((rec) => ({
+        id: rec.id,
+        name: rec.name,
+        kind: rec.kind,
+        role: rec.role,
+        url: URL.createObjectURL(rec.blob),
+        persisted: true,
+      }));
+      setLocalMedia((prev) => {
+        const existingIds = new Set(prev.map((item) => item.id));
+        return [...prev, ...loaded.filter((item) => !existingIds.has(item.id))];
+      });
+      setActiveMediaId((prev) => prev ?? loaded[0]?.id ?? null);
+    });
+    return () => { cancelled = true; };
+  }, [workId]);
   useEffect(() => () => {
     localMediaRef.current.forEach((item) => URL.revokeObjectURL(item.url));
   }, []);
-  const onAddLocalMedia = (event: ChangeEvent<HTMLInputElement>) => {
+  const onAddLocalMedia = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = [...(event.target.files ?? [])];
     event.target.value = "";
     if (!files.length) return;
-    const added: LocalMediaItem[] = files.map((file, idx) => ({
-      id: `${Date.now()}-${idx}-${file.name}`,
-      name: file.name.replace(/\.[^.]+$/, ""),
-      kind: file.type.startsWith("video/") || /\.(mp4|webm|mov|mkv)$/i.test(file.name) ? "video" : "audio",
-      url: URL.createObjectURL(file),
-    }));
+    const now = Date.now();
+    const added: LocalMediaItem[] = [];
+    for (let idx = 0; idx < files.length; idx += 1) {
+      const file = files[idx];
+      const kind: "audio" | "video" = file.type.startsWith("video/") || /\.(mp4|webm|mov|mkv)$/i.test(file.name) ? "video" : "audio";
+      const name = file.name.replace(/\.[^.]+$/, "");
+      const role = inferMediaRole(file.name, kind);
+      const id = `${now}-${idx}-${file.name}`;
+      const persisted = await saveStoredMedia({ id, workId, name, kind, role, blob: file, size: file.size, addedAt: now + idx });
+      added.push({ id, name, kind, role, url: URL.createObjectURL(file), persisted });
+    }
     setLocalMedia((prev) => [...prev, ...added]);
     setActiveMediaId(added[0].id);
     setMediaOpen(true);
   };
+  const onRoleChangeLocalMedia = (id: string, role: MediaRole) => {
+    setLocalMedia((prev) => prev.map((item) => (item.id === id ? { ...item, role } : item)));
+    void updateStoredMediaRole(id, role);
+  };
   const onRemoveLocalMedia = (id: string) => {
+    void deleteStoredMedia(id);
     setLocalMedia((prev) => {
       const target = prev.find((item) => item.id === id);
       if (target) URL.revokeObjectURL(target.url);
@@ -250,12 +316,41 @@ export function ReflectivePresent({
   const work = workName.startsWith("《") ? workName : `《${workName}》`;
   const primaryMelody = melody?.length ? [melody[0]] : undefined;
 
-  const quizSlide = (key: string): Slide[] => questions.length ? [{ key, stage: "summary", step: model === "regular" ? "课堂评价" : "多元评价", title: "小测验", steps: 2, render: (step: number) => <div className="reflect-wide">
-    <h2>小测验</h2>
-    <ol className="reflect-quiz">{questions.map((question) => <li key={question.id}><p>{question.prompt}</p>
-      <div>{question.options.map((option, k) => <span key={option} className={step >= 1 ? (option === question.answer ? "is-answer" : "is-other") : ""}><em>{"ABCD"[k]}</em>{option}</span>)}</div>
-    </li>)}</ol>
-  </div> }] : [];
+  const quizSlide = (key: string): Slide[] => questions.length ? [{ key, stage: "summary", step: model === "regular" ? "课堂评价" : "多元评价", title: "小测验", steps: 2, render: (step: number) => {
+    const hasPicked = questions.some((q) => Boolean(quizPicks[q.id]));
+    return <div className="reflect-wide">
+      <div className="reflect-quiz-head">
+        <h2>小测验</h2>
+        {hasPicked && <button type="button" className="reflect-quiz-reset" onClick={() => setQuizPicks({})}>重做本页测验</button>}
+      </div>
+      <ol className="reflect-quiz">{questions.map((question) => {
+        const picked = quizPicks[question.id];
+        const revealed = step >= 1;
+        return <li key={question.id}><p>{question.prompt}</p>
+          <div>{question.options.map((option, k) => {
+            const isCorrect = option === question.answer;
+            const isPicked = picked === option;
+            const cls = isPicked
+              ? (isCorrect ? "is-answer" : "is-wrong")
+              : revealed
+                ? (isCorrect ? "is-answer" : "is-other")
+                : "";
+            return <button
+              key={option}
+              type="button"
+              className={cls}
+              aria-pressed={isPicked}
+              onClick={() => setQuizPicks((prev) => ({ ...prev, [question.id]: option }))}
+            >
+              <em>{"ABCD"[k]}</em>
+              <span>{option}</span>
+              {isPicked && <b className="quiz-mark">{isCorrect ? "✓" : "✗"}</b>}
+            </button>;
+          })}</div>
+        </li>;
+      })}</ol>
+    </div>;
+  } }] : [];
   const perceiveTable = (rows: Array<{ label: string; options: string[] }>) => <table className="reflect-table"><tbody>{rows.map((row) => <tr key={row.label}>
     <th>{row.label}</th>
     <td>{row.options.map((option) => <button key={option} type="button" aria-pressed={(picks[row.label] ?? []).includes(option)} onClick={() => togglePick(row.label, option)}>{option}</button>)}</td>
@@ -302,6 +397,7 @@ export function ReflectivePresent({
           <h2>复听分析</h2>
           {elements.length > 0 && <dl className="reflect-facts is-elements">{elements.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>}
           {prompts}
+          {primaryMelody && <div className="reflect-listen is-mini"><MelodySet melodies={primaryMelody} notationStyle={notationStyle} /></div>}
         </div>
       </div>;
     } },
@@ -315,7 +411,7 @@ export function ReflectivePresent({
       <h2>难点突破</h2>
       {text("r-practice", regular.practiceTip, "p")}
       {melody?.length
-        ? <MelodySet melodies={melody} large notationStyle={notationStyle} />
+        ? <MelodySet melodies={melody} large notationStyle={notationStyle} highlightedBars={highlightedBars} />
         : <Picture className="reflect-score-only" src={assetUrl(scores[0].url)} alt={scores[0].title ?? "教材谱例"} />}
     </div> }] : []),
     { key: "r-perform", stage: "construct", step: "表现巩固", title: regular.perform.title, steps: 1, art: "group-roles", render: () => <div className="reflect-wide">
@@ -397,6 +493,7 @@ export function ReflectivePresent({
         {elements.length > 0
           ? <dl className="reflect-facts is-elements">{elements.map((fact) => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
           : <p className="reflect-lead">{phrased("在谱例中找一找：调号、拍号、速度和最有特点的节奏。")}</p>}
+        {primaryMelody && <div className="reflect-listen is-mini"><MelodySet melodies={primaryMelody} notationStyle={notationStyle} /></div>}
       </div>
     </div> }] : []),
     { key: "conflict", stage: "conflict", step: "矛盾触发", title: "想一想：为什么？", steps: script.conflicts.length, art: "stage-conflict", render: (step) => <div className="reflect-wide">
@@ -418,7 +515,7 @@ export function ReflectivePresent({
       <h2>难点突破</h2>
       {text("practice", script.practiceTip, "p")}
       {melody?.length
-        ? <MelodySet melodies={melody} large notationStyle={notationStyle} />
+        ? <MelodySet melodies={melody} large notationStyle={notationStyle} highlightedBars={highlightedBars} />
         : <Picture className="reflect-score-only" src={assetUrl(scores[0].url)} alt={scores[0].title ?? "教材谱例"} />}
     </div> }] : []),
     { key: "chain", stage: "construct", step: "共同反思问题链", title: "共同反思", steps: script.chain.length, art: "stage-construct", render: (step) => <div className="reflect-wide">
@@ -531,7 +628,64 @@ export function ReflectivePresent({
     ),
   }));
 
-  const baseSlides = model === "regular" ? regularSlides : reflectiveSlides;
+  // 极简讲谱模式：专为常态课一线教师打造的“电子音乐黑板”——一屏直上大谱面 + 本课知识点胶囊速查。
+  const scoreSlides: Slide[] = [
+    {
+      key: "s-score",
+      stage: "construct",
+      step: "极简讲谱",
+      title: `${work} · 讲谱`,
+      steps: 1,
+      render: () => (
+        <div className="reflect-wide is-practice reflect-score-mode">
+          <div className="reflect-score-header">
+            <div>
+              <h2>{work}</h2>
+              <small>{[bookName, unitName, scorePage ? `教材第 ${scorePage} 页` : ""].filter(Boolean).join(" · ")}</small>
+            </div>
+            {knowledgePoints.length > 0 && (
+              <div className="reflect-score-points" aria-label="本课知识点快捷卡">
+                {knowledgePoints.map((pt) => (
+                  <button
+                    key={pt.name}
+                    type="button"
+                    className={`pk-chip hue-${pt.hue}${highlightedPointName === pt.name ? " is-active" : ""}`}
+                    onClick={() => openKnowledgePoint(pt.name)}
+                    title={pt.bars.length ? `点击查看讲解，并在谱面标出第 ${pt.bars.slice(0, 5).map((b) => b + 1).join("、")} 小节` : "点击查看本课知识点讲解"}
+                  >
+                    {pt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {melody?.length
+            ? <MelodySet melodies={melody} large notationStyle={notationStyle} highlightedBars={highlightedBars} />
+            : scores.length > 0
+              ? <Picture className="reflect-score-only" src={assetUrl(scores[0].url)} alt={scores[0].title ?? "教材谱例"} />
+              : <p className="reflect-lead">{phrased("本课暂未收录交互乐谱，可点底部「音视频」直接播放本机原曲或伴奏。")}</p>}
+        </div>
+      ),
+    },
+    ...(melody?.length && scores.length > 0 ? [{
+      key: "s-scan",
+      stage: "summary" as StageKey,
+      step: "教材原谱",
+      title: "教材原谱对照",
+      steps: Math.max(1, scores.length),
+      render: (step: number) => (
+        <div className="reflect-wide">
+          <h2>教材原谱对照</h2>
+          <figure className="reflect-score">
+            <Picture src={assetUrl(scores[Math.min(step, scores.length - 1)].url)} alt={scores[Math.min(step, scores.length - 1)].title ?? "教材谱例"} />
+            {scores.length > 1 && <figcaption>谱例 {step + 1} / {scores.length}</figcaption>}
+          </figure>
+        </div>
+      ),
+    }] : []),
+  ];
+
+  const baseSlides = model === "regular" ? regularSlides : model === "score" ? scoreSlides : reflectiveSlides;
   const allSlides = applySlideOrder([...baseSlides, ...customSlideObjs], saved.order);
   const hidden = useMemo(() => new Set(saved.hidden ?? []), [saved.hidden]);
   const visibleSlides = allSlides.filter((slide) => !hidden.has(slide.key));
@@ -586,14 +740,20 @@ export function ReflectivePresent({
       const onWidget = Boolean(target?.closest("button, select, a, summary, audio, video"));
       if (event.key === "Escape") {
         event.preventDefault();
-        if (annotatingRef.current) setAnnotating(false);
+        if (blackoutRef.current) setBlackout(false);
+        else if (annotatingRef.current) setAnnotating(false);
+        else if (knowledgeOpenRef.current) setKnowledgeOpen(false);
         else if (podiumOpenRef.current) setPodiumOpen(false);
         else if (mediaOpenRef.current) setMediaOpen(false);
         else if (teleprompterOpenRef.current) setTeleprompterOpen(false);
         else closeRef.current();
       }
-      else if (["ArrowRight", "PageDown"].includes(event.key)) { event.preventDefault(); forward(); }
-      else if (["ArrowLeft", "PageUp"].includes(event.key)) { event.preventDefault(); back(); }
+      else if ((event.key === "b" || event.key === "B") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        setBlackout((on) => !on);
+      }
+      else if (["ArrowRight", "PageDown"].includes(event.key) && !blackoutRef.current) { event.preventDefault(); forward(); }
+      else if (["ArrowLeft", "PageUp"].includes(event.key) && !blackoutRef.current) { event.preventDefault(); back(); }
       else if (event.key === " " && !onWidget) { event.preventDefault(); togglePlayback(); }
     };
     window.addEventListener("keydown", onKey);
@@ -620,7 +780,7 @@ export function ReflectivePresent({
   // 备课里隐藏页面后页数会变少，当前位置按新页数收拢。
   const current = Math.min(position.slide, slides.length - 1);
   const slide = slides[current];
-  const stageIndex = stages.findIndex((stage) => stage.key === slide.stage);
+  const stageIndex = Math.max(0, stages.findIndex((stage) => stage.key === slide.stage));
   const stage = stages[stageIndex];
 
 
@@ -634,7 +794,7 @@ export function ReflectivePresent({
     const stageEl = stageRef.current, content = fitRef.current;
     if (!stageEl || !content) return;
     let raf = 0, settle = 0, settleFrame = 0, ceiling = 1.01, lastAvail = 0;
-    const measure = (sync = false) => {
+    const measure = () => {
       const style = getComputedStyle(stageEl);
       const avail = stageEl.clientHeight - parseFloat(style.paddingTop || "0") - parseFloat(style.paddingBottom || "0");
       if (!(avail > 0)) return;
@@ -656,22 +816,21 @@ export function ReflectivePresent({
       stageEl.style.overflowY = (changed ? natural * target : rect.height) <= avail ? "hidden" : "";
       if (changed) {
         appliedFit.current = target;
-        if (sync) flushSync(() => setFit(target)); else setFit(target);
+        setFit(target);
         // 缩放生效后下一帧再量一次（最多几次），直到稳定。
         cancelAnimationFrame(settleFrame);
         if (settle++ < 4) settleFrame = requestAnimationFrame(() => measure());
       }
     };
     measure();
-    // 图片、谱面晚一步撑开高度时，在同一帧里（绘制之前）就把缩放改好，避免先按旧尺寸画一帧再跳。
-    let loops = 0, loopFrame = 0;
+    // 统一在 rAF 里重算缩放，避免 ResizeObserver 回调内同步 flushSync 触发 ResizeObserver loop 警告。
     const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(loopFrame); loopFrame = requestAnimationFrame(() => { loops = 0; });
-      if (loops++ < 3) measure(true); else { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => measure()); }
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => measure());
     });
     observer.observe(content);
     observer.observe(stageEl);
-    return () => { observer.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(loopFrame); cancelAnimationFrame(settleFrame); };
+    return () => { observer.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(settleFrame); };
   }, [slideKey, step, preparing]);
 
   // 进入上课模式就把各页要用的图（谱例、情境图、主题图）先取回来，翻到那一页时图已在手，版面不会先矮后高地跳一下。
@@ -765,7 +924,7 @@ export function ReflectivePresent({
         compact: incoming.compact,
       };
       writeSaved(storageKey, nextSaved);
-      setSaved(nextSaved);
+      setSettings({ saved: nextSaved, legacy: null });
       if (pack.model) setModel(pack.model);
       setPosition({ slide: 0, step: 0 });
       const crossNote = pack.workId && pack.workId !== workId && pack.workName ? `（原曲目：${pack.workName}）` : "";
@@ -786,10 +945,26 @@ export function ReflectivePresent({
     setPreparing(next);
   };
 
-  return <div ref={dialogRef} className={`present reflect${compact ? " is-compact-screen" : ""}`} data-stage={slide.stage} data-slide={slide.key} role="dialog" aria-modal="true" aria-label={`上课模式 · ${MODELS[model]}`} tabIndex={-1}
+  const swipeStart = useRef<{ x: number; y: number; t: number } | null>(null);
+  const onStagePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch" || annotating || preparing) return;
+    const el = event.target as HTMLElement | null;
+    if (el?.closest("input, textarea, select, button, audio, video, .melody-score")) return;
+    swipeStart.current = { x: event.clientX, y: event.clientY, t: Date.now() };
+  };
+  const onStagePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || event.pointerType !== "touch" || annotating || preparing) return;
+    const dir = detectHorizontalSwipe(event.clientX - start.x, event.clientY - start.y, Date.now() - start.t);
+    if (dir === 1) forward();
+    else if (dir === -1) back();
+  };
+
+  return <div ref={dialogRef} className={`present reflect${compact ? " is-compact-screen" : ""}${annotating ? " is-annotating" : ""}`} data-stage={slide.stage} data-slide={slide.key} role="dialog" aria-modal="true" aria-label={`上课模式 · ${MODELS[model]}`} tabIndex={-1}
     style={artUrl ? { "--art": `url("${artUrl}")` } as CSSProperties : undefined}>
     <header className="reflect-band">
-      <span className="reflect-band-stage"><em>{(model === "regular" ? REGULAR_ORDINALS : STAGE_ORDINALS)[stageIndex]}</em>{stage.name} · {stage.theme}</span>
+      <span className="reflect-band-stage"><em>{model === "score" ? (stageIndex === 0 ? "讲谱" : "原谱") : (model === "regular" ? REGULAR_ORDINALS : STAGE_ORDINALS)[stageIndex]}</em>{stage.name} · {stage.theme}</span>
       <span className="reflect-band-step">{slide.step}</span>
       <ol className="reflect-band-progress" aria-hidden="true">{stages.map((item, index) => <li key={item.key} data-stage={item.key} className={index < stageIndex ? "is-past" : index === stageIndex ? "is-now" : ""} style={{ flexGrow: item.minutes }} />)}</ol>
       <StageTimer key={`${model}-${slide.stage}`} minutes={stage.minutes} />
@@ -844,7 +1019,7 @@ export function ReflectivePresent({
       </aside>
     </div>}
     <div className="present-stage-wrap">
-      <div className={`present-stage${preparing && isHidden ? " is-muted" : ""}${slide.art ? " has-art" : ""}`} key={`${slide.key}-${kind}-${model}`} ref={stageRef}>
+      <div className={`present-stage${preparing && isHidden ? " is-muted" : ""}${slide.art ? " has-art" : ""}`} key={`${slide.key}-${kind}-${model}`} ref={stageRef} onPointerDown={onStagePointerDown} onPointerUp={onStagePointerUp}>
         {slide.art && (slotArt && SKIN_SLOTS.has(slide.art)
           ? <Picture className="reflect-art is-skin" src={sharedAssetUrl(slotArt)} art={skin ?? `work-${workId}`} />
           : <Picture className="reflect-art" src={assetUrl(`art/lesson/${slide.art}.webp`)} art={slide.art} />)}
@@ -857,9 +1032,19 @@ export function ReflectivePresent({
         onStrokesChange={(next) => setStrokesBySlide((prev) => ({ ...prev, [slide.key]: next }))}
       />
     </div>
-    <input ref={mediaInputRef} type="file" accept="audio/*,video/*" multiple hidden onChange={onAddLocalMedia} />
+    <input ref={mediaInputRef} type="file" accept="audio/*,video/*" multiple hidden onChange={(event) => void onAddLocalMedia(event)} />
     <input ref={customImageInputRef} type="file" accept="image/*" hidden onChange={(event) => void onPickCustomImage(event)} />
     <input ref={prepImportInputRef} type="file" accept=".json,application/json" hidden onChange={(event) => void onImportPrepPack(event)} />
+    {knowledgeOpen && knowledgePoints.length > 0 && (
+      <KnowledgeDrawer
+        points={knowledgePoints}
+        selectedName={selectedPointName}
+        highlightedName={highlightedPointName}
+        onSelect={setSelectedPointName}
+        onToggleHighlight={togglePointHighlight}
+        onClose={() => setKnowledgeOpen(false)}
+      />
+    )}
     {teleprompterOpen && (
       <TeleprompterCard
         slideTitle={slide.title}
@@ -888,23 +1073,27 @@ export function ReflectivePresent({
         items={localMedia}
         activeId={activeMediaId}
         onSelect={setActiveMediaId}
+        onRoleChange={onRoleChangeLocalMedia}
         onRemove={onRemoveLocalMedia}
         onAddClick={() => mediaInputRef.current?.click()}
         onClose={() => setMediaOpen(false)}
       />
     )}
     {podiumOpen && <PodiumToolkit onClose={() => setPodiumOpen(false)} />}
+    {blackout && <BlackoutCurtain workName={work} onDismiss={() => setBlackout(false)} />}
     <footer className="present-bar">
       <span>{work} · {LESSON_KINDS[kind]}</span>
-      <div className="present-model" role="radiogroup" aria-label="课堂模式">{(Object.keys(MODELS) as Model[]).map((key) => <button key={key} type="button" role="radio" aria-checked={model === key} className={model === key ? "is-active" : ""} onClick={() => setModel(key)}>{key === "regular" ? "常规课" : "反思型"}</button>)}</div>
+      <div className="present-model" role="radiogroup" aria-label="课堂模式">{(Object.keys(MODELS) as Model[]).map((key) => <button key={key} type="button" role="radio" aria-checked={model === key} className={model === key ? "is-active" : ""} onClick={() => setModel(key)}>{key === "regular" ? "常规课" : key === "score" ? "讲谱" : "反思型"}</button>)}</div>
       <nav className="reflect-dots" aria-label="页面">{slides.map((item, index) => <button key={item.key} type="button" data-stage={item.stage}
         className={`${index === current ? "active" : ""}${hidden.has(item.key) ? " is-hidden" : ""}`} aria-label={`第 ${index + 1} 页 ${item.title}`} aria-current={index === current ? "step" : undefined}
         style={{ "--i": index } as CSSProperties} onClick={() => goTo(index)} />)}</nav>
       <div className="present-nav">
+        {knowledgePoints.length > 0 && <button type="button" aria-pressed={knowledgeOpen} title="课上速查本课知识点讲解与谱面出现小节" onClick={() => setKnowledgeOpen((on) => !on)}>知识点</button>}
         <button type="button" aria-pressed={teleprompterOpen} title="打开教师提词卡与大屏大字开关" onClick={() => setTeleprompterOpen((on) => !on)}>提词</button>
         <button type="button" aria-pressed={annotating} title="在乐谱或课件上直接画线圈重点" onClick={() => setAnnotating((on) => !on)}>画笔</button>
-        <button type="button" aria-pressed={mediaOpen} title="挂载本机原曲 MP3/视频在课件内播放" onClick={() => (localMedia.length ? setMediaOpen((on) => !on) : setMediaOpen(true))}>{localMedia.length ? `音视频(${localMedia.length})` : "音视频"}</button>
+        <button type="button" aria-pressed={mediaOpen} title="挂载本机原曲 MP3/伴奏/视频（本机持久化绑定本课）" onClick={() => setMediaOpen((on) => !on)}>{localMedia.length ? `音视频(${localMedia.length})` : "音视频"}</button>
         <button type="button" aria-pressed={podiumOpen} title="讲台工具：节拍器、定音琴键、倒计时" onClick={() => setPodiumOpen((on) => !on)}>讲台</button>
+        <button type="button" aria-pressed={blackout} title="黑屏纯听（快捷键 B），用于闭眼聆听，不中断播放" onClick={() => setBlackout((on) => !on)}>黑屏</button>
         <button type="button" aria-pressed={preparing} onClick={togglePreparing}>{preparing ? "完成备课" : "备课"}</button>
         {canFullscreen && <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? "退出全屏" : "进入全屏"}>{isFullscreen ? "取消全屏" : "全屏"}</button>}
         <button type="button" onClick={back} aria-label="上一段"><WorkbenchIcon name="left" /><span>上一段</span></button>

@@ -191,13 +191,22 @@
 .reflect-stars button.is-on { border-color: #E2A93B; background: #FFF7E3; color: #E2A93B; }
 
 /* 小测验 */
+.reflect-quiz-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.reflect-quiz-reset { height: 38px; padding: 0 16px; border: 1px solid #CFDAD3; border-radius: 999px; background: #fff; color: #44544B; font: 600 14px/1 var(--font-ui, sans-serif); cursor: pointer; }
+.reflect-quiz-reset:hover { border-color: var(--stage); color: var(--stage); }
 .reflect-quiz { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.6vh 2.6vw; margin: 0; padding: 0; list-style: none; }
 .reflect-quiz li { padding: 2vh 1.4vw; border-radius: 16px; background: rgba(255, 255, 255, .9); box-shadow: var(--card-shadow); }
 .reflect-quiz p { margin: 0 0 1.2vh; font-size: clamp(18px, 1.6vw, 26px); font-weight: 650; }
 .reflect-quiz div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.reflect-quiz span { display: flex; align-items: center; gap: 10px; padding: 1vh .8vw; border-radius: 10px; background: color-mix(in srgb, var(--stage-soft) 40%, #fff); font-size: clamp(16px, 1.4vw, 22px); transition: opacity .3s ease, background .3s ease; }
-.reflect-quiz em { display: grid; place-items: center; width: 1.6em; height: 1.6em; border: 1px solid var(--stage); border-radius: 50%; color: var(--stage); font-style: normal; font-size: .8em; }
-.reflect-quiz span.is-answer { background: var(--stage); color: #fff; font-weight: 700; }
+.reflect-quiz button { display: flex; align-items: center; gap: 10px; padding: 1vh .8vw; border: 1.5px solid transparent; border-radius: 10px; background: color-mix(in srgb, var(--stage-soft) 40%, #fff); color: var(--brand-ink); font: inherit; font-size: clamp(16px, 1.4vw, 22px); text-align: left; cursor: pointer; transition: opacity .25s ease, background .2s ease, border-color .2s ease; }
+.reflect-quiz button:hover { border-color: var(--stage); }
+.reflect-quiz button em { flex: none; display: grid; place-items: center; width: 1.6em; height: 1.6em; border: 1px solid var(--stage); border-radius: 50%; color: var(--stage); font-style: normal; font-size: .8em; }
+.reflect-quiz button .quiz-mark { margin-left: auto; font-size: 1.1em; }
+.reflect-quiz button.is-answer { background: var(--stage); border-color: var(--stage); color: #fff; font-weight: 700; }
+.reflect-quiz button.is-answer em { border-color: #fff; color: #fff; }
+.reflect-quiz button.is-wrong { background: #FBE9E7; border-color: #C83E32; color: #9E2A20; }
+.reflect-quiz button.is-wrong em { border-color: #C83E32; color: #C83E32; }
+.reflect-quiz button.is-other { opacity: .45; }
 .reflect-quiz span.is-answer em { border-color: #fff; color: #fff; }
 .reflect-quiz span.is-other { opacity: .38; }
 
@@ -512,4 +521,63 @@
 .reflect-export-row button:hover { background: #1E7A4A; color: #fff; }
 @media (max-width: 900px) {
   .reflect-custom-view.has-img { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- 教室真落地升级：极简讲谱、知识点速查卡、黑屏纯听、画笔锁屏、底栏紧凑防溢出 ---- */
+.present.is-annotating .reflect-wide.is-practice .melody-score { overflow-y: hidden; }
+.annot-lock-tip { font-size: 11.5px; color: #62675B; padding: 0 4px; }
+.reflect-listen.is-mini { margin-top: 1.6vh; }
+@media (min-width: 641px) { .reflect-listen.is-mini { padding-right: 76px; } }
+.reflect-listen.is-mini .melody-play { height: 44px; padding: 0 18px 0 14px; font-size: 15px; }
+
+.reflect-score-mode .reflect-score-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 20px; margin-bottom: 1.2vh; }
+.reflect-score-mode .reflect-score-header h2 { margin: 0 0 4px; padding-bottom: 6px; font-size: clamp(28px, 2.8vw, 44px); }
+.reflect-score-mode .reflect-score-header small { display: block; font-size: 13.5px; color: #62675B; }
+.reflect-score-points { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; justify-content: flex-start; }
+
+.present-knowledge-panel { position: absolute; top: 64px; right: 20px; z-index: 8; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 160px); display: flex; flex-direction: column; border: 1px solid #CFDAD3; border-radius: 18px; background: rgba(255, 255, 255, .97); box-shadow: 0 22px 48px -18px rgba(18, 40, 28, .5); color: #1D2B24; overflow: hidden; }
+.present-knowledge-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-bottom: 1px solid #E5ECE8; background: #FAFBF9; }
+.pk-chip { --hue: #1E7A4A; height: 30px; padding: 0 11px; border: 1px solid color-mix(in srgb, var(--hue) 34%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--hue) 8%, #fff); color: #1D2B24; font: 600 12.5px/1 var(--font-ui, sans-serif); white-space: nowrap; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.pk-chip.hue-pine { --hue: #1E7A4A; } .pk-chip.hue-ochre { --hue: #A8701A; } .pk-chip.hue-brick { --hue: #B2452F; } .pk-chip.hue-ink { --hue: #44524D; } .pk-chip.hue-teal { --hue: #256F7C; }
+.pk-chip:hover { border-color: var(--hue); }
+.pk-chip.is-active { background: var(--hue); border-color: var(--hue); color: #fff; }
+.present-knowledge-body { padding: 14px 16px 16px; overflow-y: auto; display: grid; gap: 12px; }
+.pk-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pk-title-row h3 { margin: 0; font-family: var(--kai); font-size: 26px; font-weight: 400; color: #17221C; }
+.pk-group { --hue: #1E7A4A; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--hue) 12%, #fff); color: var(--hue); font-size: 12px; font-weight: 600; }
+.pk-group.hue-pine { --hue: #1E7A4A; } .pk-group.hue-ochre { --hue: #A8701A; } .pk-group.hue-brick { --hue: #B2452F; } .pk-group.hue-ink { --hue: #44524D; } .pk-group.hue-teal { --hue: #256F7C; }
+.pk-title-row small { margin-left: auto; color: #62675B; font-size: 12px; }
+.pk-bars-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid #E5D4B3; border-radius: 10px; background: #FBF6EC; font-size: 13px; color: #7C5214; }
+.pk-bars-row button { height: 28px; padding: 0 11px; border: 1px solid #C98B2B; border-radius: 999px; background: #fff; color: #8A5612; font: 600 12px/1 var(--font-ui, sans-serif); cursor: pointer; }
+.pk-bars-row button.is-on { background: #C98B2B; color: #fff; }
+.pk-defs { display: grid; gap: 8px; margin: 0; }
+.pk-defs > div { padding: 8px 10px; border-left: 3px solid #1E7A4A; border-radius: 0 8px 8px 0; background: #F5F9F6; }
+.pk-defs dt { font-size: 12px; font-weight: 700; color: #194D35; margin-bottom: 3px; }
+.pk-defs dd { margin: 0; font-size: 15px; line-height: 1.65; color: #17221C; }
+.pk-defs dd small { color: #62675B; font-size: 12px; }
+.pk-empty { margin: 0; font-size: 14px; line-height: 1.65; color: #44544B; }
+.pk-related { margin: 0; padding-top: 8px; border-top: 1px solid #E5ECE8; font-size: 13px; line-height: 1.65; color: #44544B; }
+.pk-related b { color: #194D35; }
+
+.media-role-tag { display: inline-block; margin-right: 5px; padding: 1px 6px; border-radius: 999px; font-style: normal; font-size: 10.5px; font-weight: 700; background: #E3EFE8; color: #194D35; }
+.media-role-tag.is-accomp { background: #FCEFD9; color: #8A5612; }
+.media-role-tag.is-video { background: #E7EEF9; color: #24508C; }
+.media-role-tag.is-other { background: #ECEEEB; color: #545E57; }
+
+.present-blackout { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: #0C120F; color: #D7E2DC; cursor: pointer; user-select: none; animation: blackout-in .22s ease-out; }
+.present-blackout-inner { text-align: center; padding: 24px; opacity: .72; }
+.present-blackout-inner strong { display: block; font-family: var(--kai); font-size: clamp(26px, 2.8vw, 42px); font-weight: 400; letter-spacing: .08em; margin-bottom: 12px; }
+.present-blackout-inner p { margin: 0; font-size: 14px; color: #91A39A; }
+@keyframes blackout-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* 底栏在 1280px–1440px 教室一体机上紧凑排满一行不挤出“退出” */
+.present.reflect .present-bar { gap: 10px; padding-inline: 16px; }
+.present.reflect .present-bar > span { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.present.reflect .present-nav { gap: 5px; }
+.present.reflect .present-nav button { padding: 0 10px; font-size: 13px; white-space: nowrap; }
+@media (max-width: 1360px) {
+  .present.reflect .present-bar > span { max-width: 130px; font-size: 12.5px; }
+  .present.reflect .reflect-dots { gap: 5px; }
+  .present.reflect .present-nav button { padding: 0 8px; font-size: 12.5px; }
+  .present.reflect .present-nav button span { display: none; }
 }

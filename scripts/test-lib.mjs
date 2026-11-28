@@ -46,6 +46,7 @@ const SOURCES = {
   lupanModel: path.join(repoRoot, "app", "components", "lab", "lupan-model.ts"),
   classroomHelpers: path.join(repoRoot, "app", "lib", "lesson", "classroom-helpers.ts"),
   classroomExport: path.join(repoRoot, "app", "lib", "lesson", "classroom-export.ts"),
+  localMediaStore: path.join(repoRoot, "app", "lib", "lesson", "local-media-store.ts"),
   planSync: path.join(repoRoot, "app", "lib", "lesson", "plan-sync.ts"),
 };
 
@@ -191,8 +192,9 @@ const { parseRoute, formatRoute, HOME_ROUTE } = await loaded.routing;
 const { isStarredWork, hasMelody, getScoreMedia, getPrintedPage, matchesBookScope, parseUnitTask } = await loaded.unitData;
 const { CHROMATIC_PITCH_NAMES, HEPTATONIC_MODES, heptatonicPhrase, transposePitchClass } = await loaded.labScales;
 const { makeLupanPhrase, normalizePitchClass, transposeTonicFromDrag } = await loaded.lupanModel;
-const { transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange, buildMelodySections } = await loaded.classroomHelpers;
+const { transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange, buildMelodySections, detectHorizontalSwipe } = await loaded.classroomHelpers;
 const { applySlideOrder, moveSlideKey, serializeLessonPrepPack, parseLessonPrepPack } = await loaded.classroomExport;
+const { inferMediaRole } = await loaded.localMediaStore;
 const { buildSlideSyncFromPlan, slideStorageKey } = await loaded.planSync;
 
 // ---- 测试登记（顶层 test()；node:test 在进程退出前执行，失败置非零退出码） ----
@@ -1106,6 +1108,22 @@ t("备课包导入导出：往返保真、过滤非法图片协议并拒绝损�
 
   assert.equal(parseLessonPrepPack("not-json").ok, false);
   assert.equal(parseLessonPrepPack('{"format":"other","version":1,"saved":{}}').ok, false);
+
+  const scorePack = parseLessonPrepPack(serializeLessonPrepPack({ workId: "W2", workName: "《茉莉花》", model: "score", saved: {} }));
+  assert.equal(scorePack.ok, true);
+  assert.equal(scorePack.pack.model, "score");
+});
+
+t("教室手势与本地音视频角色推断：水平滑页阈值准确，原曲/伴奏/视频自动分类", () => {
+  assert.equal(detectHorizontalSwipe(-90, 12, 220), 1);
+  assert.equal(detectHorizontalSwipe(95, -18, 300), -1);
+  assert.equal(detectHorizontalSwipe(-40, 5, 180), 0);
+  assert.equal(detectHorizontalSwipe(-100, 80, 200), 0);
+  assert.equal(detectHorizontalSwipe(-120, 10, 1200), 0);
+
+  assert.equal(inferMediaRole("歌唱祖国-交响伴奏.mp3", "audio"), "accomp");
+  assert.equal(inferMediaRole("歌唱祖国-童声合唱.mp3", "audio"), "original");
+  assert.equal(inferMediaRole("音乐会现场.mp4", "video"), "video");
 });
 
 // ---- 变异检查（父进程）：仅完整测试运行中预期用例失败才算捕获 ----

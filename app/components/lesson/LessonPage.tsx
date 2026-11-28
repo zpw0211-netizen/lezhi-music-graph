@@ -11,7 +11,8 @@ import { BOOK_BY_KEY, EDITION } from "../../lib/app/books";
 import { sharedAssetUrl } from "../../lib/app/assets";
 import { unitArtPath, workArtPath } from "../../lib/app/unit-art";
 import { checkLessonOfflineReady, collectLessonOfflineUrls, prepareLessonOffline } from "../../lib/lesson/offline-prep";
-import { buildKMap, GROUPS as KGROUPS, pointLabel, type KGroup } from "../../lib/graph/kmap";
+import { barsWith, buildKMap, GROUPS as KGROUPS, pointLabel, scorePointOf, type KGroup } from "../../lib/graph/kmap";
+import type { ClassroomKnowledgePoint } from "./ClassroomExtras";
 import type { CanonicalGraph } from "../../lib/app/types";
 
 type LessonEntity = {
@@ -186,23 +187,52 @@ export function LessonPage({
     return result;
   }, [entityMap, lesson.bookKey, lesson.own, relationships, valueOf, work, workId]);
 
+  const melodyBookKey = lesson.bookKey && EDITION.notation === "staff" ? `wx-${lesson.bookKey}` : lesson.bookKey;
+  const bookMelodies = useMemo(() => (work ? melodiesFor(melodyBookKey, work.name) : []), [melodyBookKey, work]);
+  const melody = bookMelodies.length ? bookMelodies : undefined;
+
   const tagBookKey = lesson.bookKey ?? requestedBookKey ?? work?.bookKeys?.[0];
   // 这一课用到的知识点：和知识图谱同一套算法（课本标注的 + 从乐谱里认出的节奏型、拍子、调式、弱起）。
-  const knowledgeTags = useMemo(() => {
+  const { knowledgeTags, classroomKnowledgePoints } = useMemo(() => {
     // 课本列出名字的欣赏曲目没有挂在单元下，lesson.bookKey 是空的，用路由里的册或作品所在的第一册。
     const bookKey = tagBookKey;
-    if (!bookKey || !work) return [];
+    if (!bookKey || !work) return { knowledgeTags: [], classroomKnowledgePoints: [] as ClassroomKnowledgePoint[] };
     const melodyKey = EDITION.notation === "staff" ? `wx-${bookKey}` : bookKey;
     const map = buildKMap({ entities, relationships } as unknown as CanonicalGraph, bookKey, (name) => melodiesFor(melodyKey, name), undefined, workId);
     const order = Object.keys(KGROUPS) as KGroup[];
     const byId = new Map(map.nodes.map((node) => [node.id, node]));
-    return map.edges
+    const primary = melody?.[0];
+    const items = map.edges
       .filter((edge) => edge.a === workId || edge.b === workId)
       .map((edge) => ({ node: byId.get(edge.a === workId ? edge.b : edge.a)!, edge }))
       .filter(({ node }) => node?.kind === "point")
-      .sort((a, b) => order.indexOf(a.node.group!) - order.indexOf(b.node.group!) || Number(b.node.core) - Number(a.node.core))
-      .map(({ node, edge }) => ({ name: node.name, hue: KGROUPS[node.group!].hue, score: edge.source === "score", label: edge.label }));
-  }, [entities, relationships, tagBookKey, work, workId]);
+      .sort((a, b) => order.indexOf(a.node.group!) - order.indexOf(b.node.group!) || Number(b.node.core) - Number(a.node.core));
+    return {
+      knowledgeTags: items.map(({ node, edge }) => ({ name: node.name, hue: KGROUPS[node.group!].hue, score: edge.source === "score", label: edge.label })),
+      classroomKnowledgePoints: items.map(({ node, edge }): ClassroomKnowledgePoint => {
+        const sp = scorePointOf([node.name, ...node.aliases]);
+        const bars = primary && sp ? barsWith(sp, primary) : [];
+        const relatedWorks = node.works
+          .filter((id) => id !== workId)
+          .map((id) => map.works.get(id)?.name ?? entityMap.get(id)?.name)
+          .filter((name): name is string => Boolean(name))
+          .slice(0, 6);
+        return {
+          name: node.name,
+          label: pointLabel(node.name),
+          groupName: KGROUPS[node.group!].name,
+          hue: KGROUPS[node.group!].hue,
+          fromScore: edge.source === "score",
+          defs: node.defs.slice(0, 4).map((def) => ({
+            ...def,
+            book: def.book ? (BOOK_BY_KEY.get(def.book)?.shortName ?? def.book) : undefined,
+          })),
+          bars,
+          relatedWorks,
+        };
+      }),
+    };
+  }, [entities, entityMap, melody, relationships, tagBookKey, work, workId]);
 
   const [conceptId, setConceptId] = useState<string | null>(null);
   const [presenting, setPresenting] = useState(() => {
@@ -227,9 +257,6 @@ export function LessonPage({
   // The parent remounts this page per lesson (key), so only scrolling is needed here.
   useEffect(() => { window.scrollTo?.({ top: 0 }); }, [workId]);
 
-  const melodyBookKey = lesson.bookKey && EDITION.notation === "staff" ? `wx-${lesson.bookKey}` : lesson.bookKey;
-  const bookMelodies = useMemo(() => (work ? melodiesFor(melodyBookKey, work.name) : []), [melodyBookKey, work]);
-  const melody = bookMelodies.length ? bookMelodies : undefined;
   const scoreMedia = useMemo(() => (work ? getScoreMedia(work.media, lesson.bookKey) : []), [work, lesson.bookKey]);
   const offlineUrls = useMemo(() => {
     if (!work) return [];
@@ -415,6 +442,7 @@ export function LessonPage({
       scores={scoreMedia}
       tasks={lesson.tasks.map(parseUnitTask)}
       questions={questions}
+      knowledgePoints={classroomKnowledgePoints}
       artUrl={lesson.artPath ? assetUrl(lesson.artPath) : undefined}
       assetUrl={assetUrl}
       onClose={closePresent}
