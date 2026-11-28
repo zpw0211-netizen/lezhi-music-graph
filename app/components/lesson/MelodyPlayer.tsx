@@ -321,7 +321,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   const [singClick, setSingClick] = useState(true);
   const [cueFirst, setCueFirst] = useState(false);
   const phrases = useMemo(() => splitPhrases(melody.bars, phraseMode), [melody.bars, phraseMode]);
-  const sections = useMemo(() => (partLevels ? null : buildMelodySections(melody.bars, melody.marks, phrases)), [partLevels, melody.bars, melody.marks, phrases]);
+  const sections = useMemo(() => (partLevels ? null : buildMelodySections(melody.bars, melody.marks)), [partLevels, melody.bars, melody.marks]);
   const activeBarIndex = useMemo(() => {
     const idx = current[0] ?? -1;
     if (idx < 0) return -1;
@@ -1089,8 +1089,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       </button>
       <small>也可直接点击下方谱面任意小节选起止范围；平时点击任意小节可直接从该小节起播。</small>
     </div>}
-    {sections && <div className={`melody-sections is-${sections.kind}`} role="group" aria-label={sections.kind === "form" ? "曲式结构进度条" : "乐句结构进度条"}>
-      <span className="melody-sections-label">{sections.kind === "form" ? "曲式结构" : "乐句导航"}</span>
+    {sections && <div className="melody-sections is-form" role="group" aria-label="曲式结构进度条">
+      <span className="melody-sections-label">曲式结构</span>
       <div className="melody-sections-track">
         {sections.items.map((sec, idx) => {
           const isNow = activeBarIndex >= sec.startBar && activeBarIndex <= sec.endBar;
@@ -1098,7 +1098,6 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
             key={`${sec.label}-${idx}`}
             type="button"
             className={`melody-sec-btn tone-${sec.tone}${isNow ? " is-now" : ""}`}
-            style={{ flexGrow: sec.weight }}
             disabled={loadingSampler || !!follow}
             title={loopOpen ? `选中 ${sec.label}（第 ${sec.startBar + 1}–${sec.endBar + 1} 小节）循环` : `播放 ${sec.label}（第 ${sec.startBar + 1}–${sec.endBar + 1} 小节）`}
             onClick={() => {
@@ -1111,7 +1110,6 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
             }}
           >
             <b>{sec.label}</b>
-            <small>{sec.endBar - sec.startBar + 1}小节</small>
           </button>;
         })}
       </div>

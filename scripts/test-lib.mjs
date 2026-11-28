@@ -1053,7 +1053,7 @@ t("智能备课同步上课模式：正确映射目标、重难点、导入语�
   assert.equal(sync.boardNote, "《茉莉花》\n江南民歌 · 柔和连贯");
 });
 
-t("曲式结构进度条：优先按教材 marks 拆出 A/B/A′，无段标时按乐句拆段", () => {
+t("曲式结构进度条：仅按教材 marks 拆出 A/B/A′，无段标时不强行生成乐句导航", () => {
   const bars = Array.from({ length: 12 }, () => [{ d: 1, b: 2 }]);
   const form = buildMelodySections(bars, { 0: "A", 4: "B", 8: "A′" });
   assert.equal(form.kind, "form");
@@ -1063,14 +1063,7 @@ t("曲式结构进度条：优先按教材 marks 拆出 A/B/A′，无段标时�
     ["B", 4, 7, "b"],
     ["A′", 8, 11, "a"],
   ]);
-  const phrase = buildMelodySections(bars, undefined, [
-    { startBar: 0, endBar: 6, startBeat: 0, endBeat: 12 },
-    { startBar: 6, endBar: 12, startBeat: 12, endBeat: 24 },
-  ]);
-  assert.equal(phrase.kind, "phrase");
-  assert.equal(phrase.items.length, 2);
-  assert.equal(phrase.items[1].startBar, 6);
-  assert.equal(phrase.items[1].endBar, 11);
+  assert.equal(buildMelodySections(bars, undefined), null);
 });
 
 t("课件调序：applySlideOrder 保底不丢新页，moveSlideKey 边界安全", () => {

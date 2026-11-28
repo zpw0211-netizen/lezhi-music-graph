@@ -63,12 +63,11 @@ function toneForSectionLabel(label: string, index: number): MelodySection["tone"
   return (["a", "b", "c"] as const)[index % 3];
 }
 
-/** 结合教材曲式段标（marks）或自动分句，生成曲式结构进度条数据。 */
+/** 仅当教材明确标有曲式段标（marks，如 A / B / A′）时生成曲式结构进度条；无段标返回 null，不强行拼凑乐句导航。 */
 export function buildMelodySections(
   bars: MelodyNote[][],
   marks?: Record<number, string>,
-  phrases?: Array<{ startBar: number; endBar: number; startBeat: number; endBeat: number }>,
-): { kind: "form" | "phrase"; items: MelodySection[] } | null {
+): { kind: "form"; items: MelodySection[] } | null {
   if (bars.length < 2) return null;
   const spans = barBeatSpans(bars);
 
@@ -104,24 +103,6 @@ export function buildMelodySections(
         }),
       };
     }
-  }
-
-  if (phrases && phrases.length >= 2 && phrases.length <= 8) {
-    return {
-      kind: "phrase",
-      items: phrases.map((p, idx) => {
-        const endBar = Math.max(p.startBar, Math.min(bars.length - 1, p.endBar - 1));
-        return {
-          label: `第 ${idx + 1} 句`,
-          startBar: p.startBar,
-          endBar,
-          startBeat: p.startBeat,
-          endBeat: p.endBeat,
-          weight: Math.max(1, p.endBeat - p.startBeat),
-          tone: (["a", "b", "c"] as const)[idx % 3],
-        };
-      }),
-    };
   }
 
   return null;

@@ -49,8 +49,10 @@
   .ear-start-main .ear-start-actions { justify-content: flex-start; }
 }
 
-/* 下拉框和勾选框：不用系统默认的箭头和蓝色勾，换成全站的松绿细箭头。 */
-select { appearance: none; -webkit-appearance: none; padding-right: 34px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%231E4A3C' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 13px center !important; background-size: 11px 8px !important; cursor: pointer; }
+/* 下拉框和勾选框：不用系统默认的箭头和蓝色勾，换成全站的松绿细箭头；同时隐藏 Chromium 新版 ::picker-icon 避免双箭头。 */
+select { appearance: none !important; -webkit-appearance: none !important; -moz-appearance: none !important; line-height: normal; padding-right: 34px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%231E4A3C' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 13px center !important; background-size: 11px 8px !important; cursor: pointer; }
+select::picker-icon { display: none !important; }
+select::-ms-expand { display: none; }
 select:disabled { cursor: not-allowed; opacity: .6; }
 input[type="checkbox"] { accent-color: var(--pine, #1E7A4A); }
 .kmap-controls select { min-height: 40px; padding-left: 16px; border-radius: 999px; }
