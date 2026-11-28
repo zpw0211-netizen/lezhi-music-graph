@@ -145,38 +145,38 @@
     justify-content: flex-start;
     gap: 4px;
   }
-  .ink-app.network-mode .full-graph-filterbar {
+  .ink-app.network-mode .neo-card .full-graph-filterbar {
     align-items: stretch;
     flex-direction: column;
-    gap: 5px;
+    gap: 6px;
     min-height: 0;
     padding: 7px 9px;
   }
-  .ink-app.network-mode .graph-filter-primary {
+  .ink-app.network-mode .neo-card .graph-filter-primary {
     display: flex;
     min-width: 0;
     flex-direction: column;
     align-items: stretch;
-    gap: 4px;
+    gap: 5px;
     overflow: visible;
     white-space: normal;
   }
-  .ink-app.network-mode .graph-filter-primary .full-graph-layout-tabs,
-  .ink-app.network-mode .graph-filter-primary .full-graph-view-tabs {
+  .ink-app.network-mode .neo-card .graph-filter-primary .full-graph-layout-tabs,
+  .ink-app.network-mode .neo-card .graph-filter-primary .full-graph-view-tabs {
     display: flex;
     min-width: 0;
     flex-wrap: wrap;
     gap: 4px;
   }
-  .ink-app.network-mode .graph-filter-primary .full-graph-layout-tabs button {
+  .ink-app.network-mode .neo-card .graph-filter-primary .full-graph-layout-tabs button {
     min-width: 0;
     flex: 1 1 28%;
   }
-  .ink-app.network-mode .graph-filter-primary .full-graph-view-tabs button {
+  .ink-app.network-mode .neo-card .graph-filter-primary .full-graph-view-tabs button {
     min-width: 0;
     flex: 1 1 auto;
   }
-  .ink-app.network-mode .graph-filter-more { align-self: flex-end; }
+  .ink-app.network-mode .neo-card .graph-filter-more { align-self: flex-end; }
   .ink-app.network-mode .neo-canvas {
     height: 55svh;
     min-height: 55svh;

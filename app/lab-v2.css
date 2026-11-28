@@ -83,7 +83,8 @@
   .lupan-v2 .lupan-intro { padding-top: 6px; }
 }
 @media (max-width: 560px) {
-  .lupan-v2 .lupan-lab { padding-bottom: 36px; }
+  .lupan-v2 { overflow-x: clip; }
+  .lupan-v2 .lupan-lab { width: 100%; margin-left: 0; padding-bottom: 36px; box-sizing: border-box; }
   .lupan-v2 .lupan-stage { gap: 10px; }
   .lupan-v2 .lupan-dial-wrap { width: min(100%, 360px); margin-inline: auto; }
   .lupan-v2 .lupan-intro h2 { font-size: 22px; white-space: normal; }

@@ -507,6 +507,9 @@
 .reflect-custom-copy p { margin: 0 0 1.6vh; font-size: clamp(22px, 2.2vw, 34px); line-height: 1.65; color: #17221C; }
 .reflect-custom-img { margin: 0; }
 .reflect-custom-img img { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: 14px; border: 1px solid #DCE5DF; background: #fff; box-shadow: 0 16px 36px -22px rgba(20, 40, 28, .45); }
+.reflect-export-row { margin-top: 2vh; display: flex; justify-content: flex-start; }
+.reflect-export-row button { height: 42px; padding: 0 20px; border: 1px solid #1E7A4A; border-radius: 999px; background: #fff; color: #194D35; font: 600 15px/1 var(--font-ui, sans-serif); cursor: pointer; transition: background .15s, color .15s; }
+.reflect-export-row button:hover { background: #1E7A4A; color: #fff; }
 @media (max-width: 900px) {
   .reflect-custom-view.has-img { grid-template-columns: minmax(0, 1fr); }
 }

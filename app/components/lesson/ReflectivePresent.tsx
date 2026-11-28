@@ -339,6 +339,9 @@ export function ReflectivePresent({
         <span><em>{item.area}</em>{text(`r-review-${index}`, item.text)}</span>
         <span role="radiogroup" aria-label={item.area}>{[1, 2, 3].map((value) => <button key={value} type="button" role="radio" aria-checked={stars[item.area] === value} aria-label={`${value} 颗星`} className={(stars[item.area] ?? 0) >= value ? "is-on" : ""} onClick={() => setStars((current) => ({ ...current, [item.area]: value }))}>★</button>)}</span>
       </li>)}</ul>
+      <div className="reflect-export-row">
+        <button type="button" onClick={triggerExportSummary}>{exportNote || "导出本课课堂记录图（PNG）"}</button>
+      </div>
     </div> },
     { key: "r-homework", stage: "summary", step: "课后作业", title: "课后作业", steps: 1, art: "homework", render: () => <div className="reflect-wide is-homework">
       <h2>课后作业</h2>
@@ -450,6 +453,9 @@ export function ReflectivePresent({
       <h2>回顾这节课</h2>
       <ol className="reflect-roadmap is-done">{STAGES.slice(0, 4).map((stage) => <li key={stage.key} data-stage={stage.key}><b>{stage.name}</b><small>{stage.theme}</small></li>)}</ol>
       <ul className="reflect-starters">{script.wrapUp.map((question, index) => <li key={index}>{text(`wrap-${index}`, question)}</li>)}</ul>
+      <div className="reflect-export-row">
+        <button type="button" onClick={triggerExportSummary}>{exportNote || "导出本课课堂记录图（PNG）"}</button>
+      </div>
     </div> },
     { key: "homework", stage: "summary", step: "反思成长档案", title: "课后任务", steps: 1, art: "homework", render: () => <div className="reflect-wide is-homework">
       <h2>课后任务</h2>
@@ -852,9 +858,6 @@ export function ReflectivePresent({
         <button type="button" aria-pressed={annotating} title="在乐谱或课件上直接画线圈重点" onClick={() => setAnnotating((on) => !on)}>画笔</button>
         <button type="button" aria-pressed={mediaOpen} title="挂载本机原曲 MP3/视频在课件内播放" onClick={() => (localMedia.length ? setMediaOpen((on) => !on) : setMediaOpen(true))}>{localMedia.length ? `音视频(${localMedia.length})` : "音视频"}</button>
         <button type="button" aria-pressed={podiumOpen} title="讲台工具：节拍器、定音琴键、倒计时" onClick={() => setPodiumOpen((on) => !on)}>讲台</button>
-        {(slide.key === "r-review" || slide.key === "summary" || slide.key === "showcase" || slide.key === "consensus") && (
-          <button type="button" title="把本课感知表、共识板和自评星级存为 PNG 课堂记录图" onClick={triggerExportSummary}>{exportNote || "导出记录"}</button>
-        )}
         <button type="button" aria-pressed={preparing} onClick={togglePreparing}>{preparing ? "完成备课" : "备课"}</button>
         {canFullscreen && <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? "退出全屏" : "进入全屏"}>{isFullscreen ? "取消全屏" : "全屏"}</button>}
         <button type="button" onClick={back} aria-label="上一段"><WorkbenchIcon name="left" /><span>上一段</span></button>
