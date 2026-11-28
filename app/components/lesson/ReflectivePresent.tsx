@@ -9,7 +9,7 @@ import type { ChangeEvent, CSSProperties, ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { MelodySet } from "./MelodyPlayer";
 import { AnnotationLayer, AnnotationToolbar, LocalMediaDock, PodiumToolkit, TeleprompterCard, type LocalMediaItem, type PenKind, type Stroke } from "./ClassroomExtras";
-import { applySlideOrder, compressSlideImage, createCustomSlide, exportClassroomSummaryPng, moveSlideKey, type CustomSlide } from "../../lib/lesson/classroom-export";
+import { applySlideOrder, compressSlideImage, createCustomSlide, downloadLessonPrepPack, exportClassroomSummaryPng, moveSlideKey, parseLessonPrepPack, serializeLessonPrepPack, type CustomSlide } from "../../lib/lesson/classroom-export";
 import type { Melody } from "../../lib/lesson/melodies";
 import { WorkbenchIcon } from "../WorkbenchIcon";
 import { ExplorationPage } from "../exploration/ExplorationPage";
@@ -197,6 +197,7 @@ export function ReflectivePresent({
   useEffect(() => { teleprompterOpenRef.current = teleprompterOpen; }, [teleprompterOpen]);
   const customImageInputRef = useRef<HTMLInputElement | null>(null);
   const customImageTargetId = useRef<string | null>(null);
+  const prepImportInputRef = useRef<HTMLInputElement | null>(null);
   const compact = Boolean(saved.compact);
   // 讲台课堂扩展：谱面画笔批注（按页暂存）、本地原曲音视频挂载、讲台工具箱（节拍器/定音键/倒计时）。
   const [annotating, setAnnotating] = useState(false);
@@ -732,6 +733,49 @@ export function ReflectivePresent({
     setExportNote(ok ? "✓ 课堂记录图已保存" : "导出失败");
     window.setTimeout(() => setExportNote(""), 3000);
   };
+  const triggerExportPrepPack = () => {
+    const json = serializeLessonPrepPack({ workId, workName: work, model, saved });
+    const ok = downloadLessonPrepPack(json, work);
+    setExportNote(ok ? "✓ 备课包已保存（可带到教室导入）" : "导出失败");
+    window.setTimeout(() => setExportNote(""), 3500);
+  };
+  const onImportPrepPack = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const textContent = await file.text();
+      const result = parseLessonPrepPack(textContent);
+      if (!result.ok) {
+        setExportNote(`导入失败：${result.error}`);
+        window.setTimeout(() => setExportNote(""), 4000);
+        return;
+      }
+      const { pack } = result;
+      const incoming = pack.saved;
+      const nextSaved: Saved = {
+        kind: incoming.kind && incoming.kind in LESSON_KINDS ? incoming.kind as LessonKind : undefined,
+        skin: incoming.skin === "none" ? "none" : (incoming.skin && isSkinKey(incoming.skin) ? incoming.skin : undefined),
+        hidden: incoming.hidden,
+        edits: incoming.edits,
+        syncedFromPlanAt: incoming.syncedFromPlanAt,
+        boardNote: incoming.boardNote,
+        customSlides: incoming.customSlides,
+        order: incoming.order,
+        compact: incoming.compact,
+      };
+      writeSaved(storageKey, nextSaved);
+      setSaved(nextSaved);
+      if (pack.model) setModel(pack.model);
+      setPosition({ slide: 0, step: 0 });
+      const crossNote = pack.workId && pack.workId !== workId && pack.workName ? `（原曲目：${pack.workName}）` : "";
+      setExportNote(`✓ 已导入备课包${crossNote}`);
+      window.setTimeout(() => setExportNote(""), 4000);
+    } catch {
+      setExportNote("导入失败：无法读取该文件");
+      window.setTimeout(() => setExportNote(""), 4000);
+    }
+  };
   const activeCustomSlide = slide.key.startsWith("custom-") ? (saved.customSlides ?? []).find((cs) => `custom-${cs.id}` === slide.key) : undefined;
   const currentAllIndex = allSlides.findIndex((item) => item.key === slide.key);
   const togglePreparing = () => {
@@ -774,13 +818,15 @@ export function ReflectivePresent({
           大屏大字
         </label>
         <button type="button" onClick={triggerExportSummary}>导出课堂记录</button>
+        <button type="button" onClick={triggerExportPrepPack} title="把本课的插页、调序、隐藏页、改写提问和板书打包成文件，带到教室电脑直接导入">导出备课包</button>
+        <button type="button" onClick={() => prepImportInputRef.current?.click()} title="从家里或同事发来的备课包文件恢复本课设置">导入备课包</button>
         {exportNote && <span className="reflect-sync-badge">{exportNote}</span>}
         {!canToggleHidden && <span>上课至少保留一页。</span>}
         {!visibleSlides.length && <span>旧设置隐藏了全部页面，上课时会恢复显示。</span>}
         {legacy && <button type="button" onClick={() => update(legacy)}>将旧投屏设置导入本册</button>}
         {saved.edits && Object.keys(saved.edits).length > 0 && <button type="button" onClick={() => update({ edits: {}, syncedFromPlanAt: undefined })}>恢复默认文字</button>}
         {saved.syncedFromPlanAt && <span className="reflect-sync-badge">✓ 已同步智能备课教案</span>}
-        <span>虚线框里的文字可以直接改写，只保存在这台电脑上。</span>
+        <span>虚线框里的文字可直接改写；导出备课包可带到教室电脑一键导入。</span>
       </div>
       <aside className="reflect-teacher" aria-label="教师提示（课堂上不显示）">
         <p><b>设计意图</b>{DESIGN_NOTES[slide.key]}</p>
@@ -813,6 +859,7 @@ export function ReflectivePresent({
     </div>
     <input ref={mediaInputRef} type="file" accept="audio/*,video/*" multiple hidden onChange={onAddLocalMedia} />
     <input ref={customImageInputRef} type="file" accept="image/*" hidden onChange={(event) => void onPickCustomImage(event)} />
+    <input ref={prepImportInputRef} type="file" accept=".json,application/json" hidden onChange={(event) => void onImportPrepPack(event)} />
     {teleprompterOpen && (
       <TeleprompterCard
         slideTitle={slide.title}

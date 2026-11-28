@@ -281,7 +281,7 @@
 .present.reflect .melody-player.is-large .melody-controls { gap: 12px 20px; }
 .present.reflect .melody-key { font-size: clamp(15px, 1.2vw, 20px); }
 .present.reflect .melody-instrument, .present.reflect .melody-tempo { font-size: clamp(14px, 1.1vw, 18px); }
-.present.reflect .melody-instrument select { height: 40px; min-width: 112px; padding: 0 28px 0 14px; font-size: clamp(14px, 1.1vw, 18px); }
+.present.reflect .melody-instrument select { height: 40px; min-width: 112px; box-sizing: border-box; padding: 8px 36px 8px 14px; font-size: clamp(14px, 1.1vw, 18px); line-height: 22px; }
 .present.reflect .melody-tempo { margin-left: 0; }
 .present.reflect .melody-tempo input { width: clamp(120px, 10vw, 180px); height: 24px; }
 .present.reflect .melody-tempo b { min-width: 3.6em; font-size: 1.05em; }

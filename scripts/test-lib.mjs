@@ -192,7 +192,7 @@ const { isStarredWork, hasMelody, getScoreMedia, getPrintedPage, matchesBookScop
 const { CHROMATIC_PITCH_NAMES, HEPTATONIC_MODES, heptatonicPhrase, transposePitchClass } = await loaded.labScales;
 const { makeLupanPhrase, normalizePitchClass, transposeTonicFromDrag } = await loaded.lupanModel;
 const { transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange, buildMelodySections } = await loaded.classroomHelpers;
-const { applySlideOrder, moveSlideKey } = await loaded.classroomExport;
+const { applySlideOrder, moveSlideKey, serializeLessonPrepPack, parseLessonPrepPack } = await loaded.classroomExport;
 const { buildSlideSyncFromPlan, slideStorageKey } = await loaded.planSync;
 
 // ---- 测试登记（顶层 test()；node:test 在进程退出前执行，失败置非零退出码） ----
@@ -1072,6 +1072,40 @@ t("课件调序：applySlideOrder 保底不丢新页，moveSlideKey 边界安全
   assert.deepEqual(moveSlideKey(["a", "b", "c"], 1, -1), ["b", "a", "c"]);
   assert.deepEqual(moveSlideKey(["a", "b", "c"], 0, -1), ["a", "b", "c"]);
   assert.deepEqual(moveSlideKey(["a", "b", "c"], 2, 1), ["a", "b", "c"]);
+});
+
+t("备课包导入导出：往返保真、过滤非法图片协议并拒绝损坏 JSON", () => {
+  const raw = serializeLessonPrepPack({
+    workId: "W001",
+    workName: "《歌唱祖国》",
+    model: "regular",
+    exportedAt: "2026-11-28T12:00:00.000Z",
+    saved: {
+      kind: "sing",
+      hidden: ["r-warmup"],
+      edits: { "r-scene": "听一听进行曲的步伐" },
+      boardNote: "ABA 三部曲式",
+      compact: true,
+      order: ["r-cover", "custom-1"],
+      customSlides: [
+        { id: "1", title: "拓展图", body: "对比节奏", imageDataUrl: "data:image/webp;base64,AAAA" },
+        { id: "2", title: "恶意图", body: "过滤掉", imageDataUrl: "javascript:alert(1)" },
+      ],
+    },
+  });
+  const ok = parseLessonPrepPack(raw);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.pack.workId, "W001");
+  assert.equal(ok.pack.model, "regular");
+  assert.deepEqual(ok.pack.saved.hidden, ["r-warmup"]);
+  assert.equal(ok.pack.saved.edits?.["r-scene"], "听一听进行曲的步伐");
+  assert.equal(ok.pack.saved.compact, true);
+  assert.equal(ok.pack.saved.customSlides?.length, 2);
+  assert.equal(ok.pack.saved.customSlides?.[0].imageDataUrl, "data:image/webp;base64,AAAA");
+  assert.equal(ok.pack.saved.customSlides?.[1].imageDataUrl, undefined);
+
+  assert.equal(parseLessonPrepPack("not-json").ok, false);
+  assert.equal(parseLessonPrepPack('{"format":"other","version":1,"saved":{}}').ok, false);
 });
 
 // ---- 变异检查（父进程）：仅完整测试运行中预期用例失败才算捕获 ----

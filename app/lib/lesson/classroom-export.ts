@@ -256,3 +256,138 @@ export function exportClassroomSummaryPng(input: ClassroomSummaryInput): boolean
   }, "image/png");
   return true;
 }
+
+export type LessonPrepSavedData = {
+  kind?: string;
+  hidden?: string[];
+  edits?: Record<string, string>;
+  skin?: string;
+  syncedFromPlanAt?: string;
+  boardNote?: string;
+  customSlides?: CustomSlide[];
+  order?: string[];
+  compact?: boolean;
+};
+
+export type LessonPrepPack = {
+  format: "yapu-lesson-prep";
+  version: 1;
+  workId: string;
+  workName: string;
+  exportedAt: string;
+  model?: "reflective" | "regular";
+  saved: LessonPrepSavedData;
+};
+
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/** 将单课备课配置（插页、调序、改写提问、隐藏页、板书、大屏大字）打包成跨电脑可导入的 JSON 文本。 */
+export function serializeLessonPrepPack(input: {
+  workId: string;
+  workName: string;
+  model?: "reflective" | "regular";
+  saved: LessonPrepSavedData;
+  exportedAt?: string;
+}): string {
+  const pack: LessonPrepPack = {
+    format: "yapu-lesson-prep",
+    version: 1,
+    workId: input.workId,
+    workName: input.workName,
+    exportedAt: input.exportedAt ?? new Date().toISOString(),
+    ...(input.model ? { model: input.model } : {}),
+    saved: input.saved,
+  };
+  return JSON.stringify(pack, null, 2);
+}
+
+/** 校验并清洗导入的备课包 JSON，拒绝非法格式与不安全的非图片 DataURL。 */
+export function parseLessonPrepPack(
+  raw: string,
+): { ok: true; pack: LessonPrepPack } | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: "文件不是有效的 JSON 备课包" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "备课包格式不正确" };
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (obj.format !== "yapu-lesson-prep" || obj.version !== 1) {
+    return { ok: false, error: "不是芽谱备课包（v1）文件" };
+  }
+  if (!obj.saved || typeof obj.saved !== "object" || Array.isArray(obj.saved)) {
+    return { ok: false, error: "备课包缺少有效的课件配置" };
+  }
+  const src = obj.saved as Record<string, unknown>;
+  const cleanSaved: LessonPrepSavedData = {};
+  if (typeof src.kind === "string" && src.kind.trim()) cleanSaved.kind = src.kind.trim();
+  if (typeof src.skin === "string" && src.skin.trim()) cleanSaved.skin = src.skin.trim();
+  if (typeof src.syncedFromPlanAt === "string") cleanSaved.syncedFromPlanAt = src.syncedFromPlanAt;
+  if (typeof src.boardNote === "string") cleanSaved.boardNote = src.boardNote;
+  if (typeof src.compact === "boolean") cleanSaved.compact = src.compact;
+  if (Array.isArray(src.hidden)) {
+    cleanSaved.hidden = src.hidden.filter((item): item is string => typeof item === "string" && item.length > 0);
+  }
+  if (Array.isArray(src.order)) {
+    cleanSaved.order = src.order.filter((item): item is string => typeof item === "string" && item.length > 0);
+  }
+  if (src.edits && typeof src.edits === "object" && !Array.isArray(src.edits)) {
+    const edits: Record<string, string> = {};
+    for (const [k, v] of Object.entries(src.edits as Record<string, unknown>)) {
+      if (!FORBIDDEN_KEYS.has(k) && typeof v === "string") edits[k] = v;
+    }
+    if (Object.keys(edits).length > 0) cleanSaved.edits = edits;
+  }
+  if (Array.isArray(src.customSlides)) {
+    const slides: CustomSlide[] = [];
+    for (const item of src.customSlides) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const row = item as Record<string, unknown>;
+      if (typeof row.id !== "string" || !row.id.trim()) continue;
+      const slide: CustomSlide = {
+        id: row.id.trim().slice(0, 64),
+        title: typeof row.title === "string" ? row.title : "自定义拓展页",
+        body: typeof row.body === "string" ? row.body : "",
+      };
+      if (typeof row.note === "string" && row.note) slide.note = row.note;
+      if (typeof row.imageDataUrl === "string" && /^data:image\/(webp|jpeg|jpg|png);base64,/i.test(row.imageDataUrl)) {
+        slide.imageDataUrl = row.imageDataUrl;
+      }
+      slides.push(slide);
+    }
+    if (slides.length > 0) cleanSaved.customSlides = slides;
+  }
+  const model = obj.model === "regular" || obj.model === "reflective" ? obj.model : undefined;
+  return {
+    ok: true,
+    pack: {
+      format: "yapu-lesson-prep",
+      version: 1,
+      workId: typeof obj.workId === "string" ? obj.workId : "",
+      workName: typeof obj.workName === "string" ? obj.workName : "",
+      exportedAt: typeof obj.exportedAt === "string" ? obj.exportedAt : "",
+      ...(model ? { model } : {}),
+      saved: cleanSaved,
+    },
+  };
+}
+
+/** 触发浏览器下载单课备课包（.yapu-prep.json），方便在家备课后带到教室一体机一键导入。 */
+export function downloadLessonPrepPack(packJson: string, workName: string): boolean {
+  if (typeof document === "undefined") return false;
+  const blob = new Blob([packJson], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const bare = workName.replace(/[《》\\/:*?"<>|]/g, "") || "课程";
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  a.href = url;
+  a.download = `${bare}-备课包-${today}.yapu-prep.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return true;
+}
