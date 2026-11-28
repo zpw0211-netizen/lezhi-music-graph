@@ -46,6 +46,7 @@ const SOURCES = {
   lupanModel: path.join(repoRoot, "app", "components", "lab", "lupan-model.ts"),
   classroomHelpers: path.join(repoRoot, "app", "lib", "lesson", "classroom-helpers.ts"),
   classroomExport: path.join(repoRoot, "app", "lib", "lesson", "classroom-export.ts"),
+  pptxExport: path.join(repoRoot, "app", "lib", "lesson", "pptx-export.ts"),
   localMediaStore: path.join(repoRoot, "app", "lib", "lesson", "local-media-store.ts"),
   planSync: path.join(repoRoot, "app", "lib", "lesson", "plan-sync.ts"),
 };
@@ -194,6 +195,7 @@ const { CHROMATIC_PITCH_NAMES, HEPTATONIC_MODES, heptatonicPhrase, transposePitc
 const { makeLupanPhrase, normalizePitchClass, transposeTonicFromDrag } = await loaded.lupanModel;
 const { transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange, buildMelodySections, detectHorizontalSwipe } = await loaded.classroomHelpers;
 const { applySlideOrder, moveSlideKey, serializeLessonPrepPack, parseLessonPrepPack } = await loaded.classroomExport;
+const { buildPptxBytes, buildPptxFromPlan } = await loaded.pptxExport;
 const { inferMediaRole } = await loaded.localMediaStore;
 const { buildSlideSyncFromPlan, slideStorageKey } = await loaded.planSync;
 
@@ -1124,6 +1126,48 @@ t("教室手势与本地音视频角色推断：水平滑页阈值准确，原�
   assert.equal(inferMediaRole("歌唱祖国-交响伴奏.mp3", "audio"), "accomp");
   assert.equal(inferMediaRole("歌唱祖国-童声合唱.mp3", "audio"), "original");
   assert.equal(inferMediaRole("音乐会现场.mp4", "video"), "video");
+});
+
+t("OOXML PPTX 导出：生成合法 ZIP/PresentationML，含演讲者备注、内嵌图片与 XML 特殊字符转义", () => {
+  // 1x1 透明 PNG
+  const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  const bytes = buildPptxBytes({
+    workName: "《歌唱祖国》",
+    slides: [
+      { isCover: true, stage: "motivate", kicker: "七年级上册", title: "《歌唱祖国》", subtitle: "歌唱课 · 常规课", bullets: ["词曲：王莘", "2/4 拍 & 弱起 <重点>"], notes: "教学重点：唱出雄壮感 & 把握弱起" },
+      { stage: "construct", kicker: "自定义页", title: "节奏与图文对比", bullets: ["附点节奏 X. X"], imageDataUrl: tinyPng, notes: "提醒第 1 小节弱起" },
+    ],
+  });
+  // ZIP 本地文件头 magic PK\x03\x04 与 EOCD magic PK\x05\x06
+  assert.equal(bytes[0], 0x50);
+  assert.equal(bytes[1], 0x4B);
+  assert.equal(bytes[2], 0x03);
+  assert.equal(bytes[3], 0x04);
+  const text = new TextDecoder("utf-8").decode(bytes);
+  assert.ok(text.includes("[Content_Types].xml"));
+  assert.ok(text.includes("ppt/presentation.xml"));
+  assert.ok(text.includes("ppt/slides/slide1.xml"));
+  assert.ok(text.includes("ppt/slides/slide2.xml"));
+  assert.ok(text.includes("ppt/notesSlides/notesSlide1.xml"));
+  assert.ok(text.includes("ppt/media/image1.png"));
+  assert.ok(text.includes("2/4 拍 &amp; 弱起 &lt;重点&gt;"));
+  assert.ok(text.includes("教学重点：唱出雄壮感 &amp; 把握弱起"));
+
+  const planBytes = buildPptxFromPlan({
+    version: 2,
+    workName: "《茉莉花》",
+    kind: "sing",
+    minutes: 40,
+    goals: [{ area: "审美感知", text: "感受江南民歌的委婉抒情。" }],
+    focus: { key: "气息连贯", hard: "一字多音" },
+    board: "《茉莉花》\n江南民歌",
+    homework: "回家唱给家人听。",
+    stages: [{ key: "motivate", name: "情境导入", theme: "激发兴趣", minutes: 5, activities: [{ id: "1", title: "初听", text: "教师引导聆听。", intent: "激发兴趣", resources: [] }] }],
+  });
+  const planText = new TextDecoder("utf-8").decode(planBytes);
+  assert.ok(planText.includes("《茉莉花》"));
+  assert.ok(planText.includes("板书设计"));
+  assert.ok(planText.includes("设计意图：激发兴趣"));
 });
 
 // ---- 变异检查（父进程）：仅完整测试运行中预期用例失败才算捕获 ----

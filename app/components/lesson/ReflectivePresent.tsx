@@ -9,6 +9,7 @@ import type { ChangeEvent, CSSProperties, PointerEvent as ReactPointerEvent, Rea
 import { MelodySet } from "./MelodyPlayer";
 import { AnnotationLayer, AnnotationToolbar, BlackoutCurtain, KnowledgeDrawer, LocalMediaDock, PodiumToolkit, TeleprompterCard, type ClassroomKnowledgePoint, type LocalMediaItem, type PenKind, type Stroke } from "./ClassroomExtras";
 import { applySlideOrder, compressSlideImage, createCustomSlide, downloadLessonPrepPack, exportClassroomSummaryPng, moveSlideKey, parseLessonPrepPack, serializeLessonPrepPack, type CustomSlide } from "../../lib/lesson/classroom-export";
+import { buildPptxBytes, downloadPptx, type PptxSlideSpec } from "../../lib/lesson/pptx-export";
 import { detectHorizontalSwipe } from "../../lib/lesson/classroom-helpers";
 import { deleteStoredMedia, inferMediaRole, listStoredMedia, saveStoredMedia, updateStoredMediaRole, type MediaRole } from "../../lib/lesson/local-media-store";
 import type { Melody } from "../../lib/lesson/melodies";
@@ -898,6 +899,87 @@ export function ReflectivePresent({
     setExportNote(ok ? "✓ 备课包已保存（可带到教室导入）" : "导出失败");
     window.setTimeout(() => setExportNote(""), 3500);
   };
+  const triggerExportPptx = () => {
+    const edited = (id: string, fallback: string) => saved.edits?.[id] ?? fallback;
+    const deckSlides = (visibleSlides.length ? visibleSlides : allSlides).map((item): PptxSlideSpec => {
+      const stageMeta = stages.find((st) => st.key === item.stage);
+      const kicker = [stageMeta?.name, item.step].filter(Boolean).join(" · ");
+      const baseNote = [
+        DESIGN_NOTES[item.key] ? `设计意图：${DESIGN_NOTES[item.key]}` : "",
+        item.key === "r-cover" || item.key === "cover"
+          ? `教学重点：${edited("r-focus-key", regular.focus.key)}\n教学难点：${edited("r-focus-hard", regular.focus.hard)}`
+          : "",
+        saved.boardNote && (item.key === "r-review" || item.key === "summary" || item.key === "s-score")
+          ? `板书设计：\n${saved.boardNote}`
+          : "",
+      ].filter(Boolean).join("\n");
+
+      if (item.key.startsWith("custom-")) {
+        const cs = (saved.customSlides ?? []).find((c) => `custom-${c.id}` === item.key);
+        return {
+          stage: item.stage,
+          kicker: "自定义拓展页",
+          title: cs?.title.trim() || item.title,
+          bullets: (cs?.body ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+          imageDataUrl: cs?.imageDataUrl,
+          notes: cs?.note || baseNote || undefined,
+        };
+      }
+      if (item.key === "r-cover" || item.key === "cover") {
+        return {
+          isCover: true,
+          stage: item.stage,
+          kicker: [bookName, unitName].filter(Boolean).join(" · ") || "芽谱 AI · 音乐教学课件",
+          title: work,
+          subtitle: `${LESSON_KINDS[kind]} · ${MODELS[model]}${scorePage ? ` · 教材第 ${scorePage} 页` : ""}`,
+          bullets: [
+            ...creators.map((c) => `${c.label}：${c.value}`),
+            ...stages.map((st, idx) => `环节 ${idx + 1}：${st.name}（${st.theme} · ${st.minutes} 分钟）`),
+          ],
+          notes: baseNote || undefined,
+        };
+      }
+      if (item.key === "s-score") {
+        return {
+          stage: item.stage,
+          kicker,
+          title: `${work} · 讲谱要点`,
+          subtitle: [bookName, unitName, scorePage ? `教材第 ${scorePage} 页` : ""].filter(Boolean).join(" · "),
+          bullets: [
+            ...knowledgePoints.map((pt) => `${pt.label}（${pt.groupName}）${pt.defs[0]?.text ? `：${pt.defs[0].text}` : ""}`),
+            ...elements.map((fact) => `${fact.label}：${fact.value}`),
+          ].slice(0, 8),
+          notes: baseNote || undefined,
+        };
+      }
+      if (item.key === "r-warmup") return { stage: item.stage, kicker, title: regular.warmup.title, bullets: regular.warmup.steps.map((s, i) => edited(`r-warmup-${i}`, s)), notes: baseNote || undefined };
+      if (item.key === "r-scene" || item.key === "scene") return { stage: item.stage, kicker, title: item.title, subtitle: edited(item.key, item.key === "scene" ? script.scene : regular.scene), bullets: culture.map((f) => `${f.label}：${f.value}`), notes: baseNote || undefined };
+      if (item.key === "r-first") return { stage: item.stage, kicker, title: item.title, bullets: [...regular.firstListen.questions.map((q, i) => edited(`r-first-${i}`, q)), ...regular.firstListen.rows.map((r) => `${r.label}：${r.options.join(" / ")}`)], notes: baseNote || undefined };
+      if (item.key === "r-elements" || item.key === "elements") return { stage: item.stage, kicker, title: item.title, bullets: [...elements.map((f) => `${f.label}：${f.value}`), ...(item.key === "r-elements" ? regular.secondListen.map((q, i) => edited(`r-second-${i}`, q)) : [])], notes: baseNote || undefined };
+      if (item.key === "r-learn") return { stage: item.stage, kicker, title: regular.learn.title, bullets: regular.learn.steps.map((s, i) => edited(`r-learn-${i}`, s)), notes: baseNote || undefined };
+      if (item.key === "r-practice" || item.key === "practice") return { stage: item.stage, kicker, title: item.title, subtitle: edited(item.key, item.key === "practice" ? script.practiceTip : regular.practiceTip), bullets: knowledgePoints.slice(0, 5).map((pt) => `关注要点 · ${pt.label}${pt.bars.length ? `（第 ${pt.bars.slice(0, 6).map((b) => b + 1).join("、")} 小节）` : ""}`), notes: baseNote || undefined };
+      if (item.key === "r-perform") return { stage: item.stage, kicker, title: regular.perform.title, bullets: [...regular.perform.forms.map((f, i) => edited(`r-perform-${i}`, f)), ...tasks.map((t) => `教材活动：${t.text}`)], notes: baseNote || undefined };
+      if (item.key === "r-create") return { stage: item.stage, kicker, title: regular.create.title, bullets: regular.create.tasks.map((tier, i) => `【${tier.level}】${edited(`r-create-${i}`, tier.task)}`), notes: baseNote || undefined };
+      if (item.key === "r-culture") return { stage: item.stage, kicker, title: item.title, subtitle: edited("r-culture", regular.culture), bullets: culture.map((f) => `${f.label}：${f.value}`), notes: baseNote || undefined };
+      if (item.key === "r-quiz" || item.key === "quiz") return { stage: item.stage, kicker, title: "小测验", bullets: questions.map((q, i) => `${i + 1}. ${q.prompt}（${q.options.map((opt, k) => `${"ABCD"[k]}.${opt}`).join("  ")}）`), notes: `参考答案：\n${questions.map((q, i) => `${i + 1}. ${q.answer}`).join("\n")}` };
+      if (item.key === "r-review") return { stage: item.stage, kicker, title: item.title, bullets: regular.review.map((r, i) => `${r.area}：${edited(`r-review-${i}`, r.text)}`), notes: baseNote || undefined };
+      if (item.key === "r-homework" || item.key === "homework") return { stage: item.stage, kicker, title: item.title, subtitle: edited(item.key, item.key === "homework" ? script.homework : regular.homework), notes: baseNote || undefined };
+      if (item.key === "wonder") return { stage: item.stage, kicker, title: item.title, bullets: script.questionStarters.map((s, i) => edited(`starter-${i}`, s)), notes: baseNote || undefined };
+      if (item.key === "perceive") return { stage: item.stage, kicker, title: item.title, subtitle: edited("perceive", script.perceive.task), bullets: script.perceive.rows.map((r) => `${r.label}：${r.options.join(" / ")}`), notes: baseNote || undefined };
+      if (item.key === "conflict") return { stage: item.stage, kicker, title: item.title, bullets: script.conflicts.map((q, i) => edited(`conflict-${i}`, q)), notes: baseNote || undefined };
+      if (item.key === "self") return { stage: item.stage, kicker, title: item.title, bullets: script.selfReflect.map((q, i) => edited(`self-${i}`, q)), notes: baseNote || undefined };
+      if (item.key === "group") return { stage: item.stage, kicker, title: item.title, subtitle: edited("group", script.groupTask), bullets: script.roles.map((r, i) => `${edited(`role-${i}`, r.role)}：${edited(`duty-${i}`, r.duty)}`), notes: baseNote || undefined };
+      if (item.key === "chain") return { stage: item.stage, kicker, title: item.title, bullets: script.chain.map((q, i) => edited(`chain-${i}`, q)), notes: baseNote || undefined };
+      if (item.key === "consensus") return { stage: item.stage, kicker, title: item.title, bullets: boards.map((b, i) => `第 ${i + 1} 组：${b.trim() || "（课堂现场记录）"}`), notes: baseNote || undefined };
+      if (item.key === "transfer") return { stage: item.stage, kicker, title: item.title, bullets: script.transfer.map((tier, i) => `【${tier.level}】${edited(`transfer-${i}`, tier.task)}`), notes: baseNote || undefined };
+      if (item.key === "showcase") return { stage: item.stage, kicker, title: item.title, bullets: [...script.showcase.map((q, i) => edited(`show-${i}`, q)), ...script.selfCheck.map((c) => `自评：${c}`)], notes: baseNote || undefined };
+      if (item.key === "summary") return { stage: item.stage, kicker, title: item.title, bullets: script.wrapUp.map((q, i) => edited(`wrap-${i}`, q)), notes: baseNote || undefined };
+      return { stage: item.stage, kicker, title: item.title, notes: baseNote || undefined };
+    });
+    const ok = downloadPptx(buildPptxBytes({ workName: work, slides: deckSlides }), work);
+    setExportNote(ok ? "✓ PPTX 课件已保存（含演讲者备注）" : "导出失败");
+    window.setTimeout(() => setExportNote(""), 3500);
+  };
   const onImportPrepPack = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -993,6 +1075,7 @@ export function ReflectivePresent({
           大屏大字
         </label>
         <button type="button" onClick={triggerExportSummary}>导出课堂记录</button>
+        <button type="button" onClick={triggerExportPptx} title="导出标准 16:9 PPTX 课件（含老师修改、自定义页与演讲者备注），可直接交教务或导入希沃白板">导出 PPTX 课件</button>
         <button type="button" onClick={triggerExportPrepPack} title="把本课的插页、调序、隐藏页、改写提问和板书打包成文件，带到教室电脑直接导入">导出备课包</button>
         <button type="button" onClick={() => prepImportInputRef.current?.click()} title="从家里或同事发来的备课包文件恢复本课设置">导入备课包</button>
         {exportNote && <span className="reflect-sync-badge">{exportNote}</span>}

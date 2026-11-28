@@ -175,19 +175,54 @@ export function regularScript(input: { workName: string; kind: LessonKind; grade
   }[kind];
 
   const beatStep = beat ? `跟着音乐按“${beat.body}”拍出 ${meter} 拍的强弱（${beat.beats}）` : "跟着音乐拍手，找一找哪一拍最重";
+  const factPool = [mood ?? "", ...facts.map((fact) => fact.value)].join(" ");
+  const marchMood = /雄壮|进行|庄严|坚定|激昂|热烈|豪迈|颂歌|铿锵/.test(factPool) || /进行曲|国歌|队歌|歌唱祖国/.test(work);
+  const lyricMood = !marchMood && /抒情|优美|柔和|深情|宁静|摇篮|婉转|亲切/.test(factPool);
+  const meterTop = Number(meter?.match(/^(\d+)/)?.[1]);
+  const youngPulseStep = meterTop === 3
+    ? "跟着 3 拍子像荡秋千一样左右摇一摇（拍手—拍腿—拍腿）"
+    : meterTop === 2
+      ? "跟着 2 拍子像小士兵踏步走（左脚重、右脚轻）"
+      : beatStep;
   const warmup = {
     sing: young
-      ? { title: "律动热身", steps: [beatStep, "老师拍一小节节奏，大家模仿拍回来，拍三组", "用“lu”轻声哼唱 1 2 3 4 5 4 3 2 1，声音轻轻的、圆圆的"] }
-      : { title: "发声练习", steps: ["吸气 4 拍、保持 4 拍、慢慢呼气 8 拍，做两遍", "用“mu—a”从 1 唱到 5 再回到 1，每次升高半音，唱三组", beatStep] },
+      ? {
+        title: "律动热身",
+        steps: [
+          youngPulseStep,
+          marchMood ? "学小鼓手：老师拍一句，大家干脆利落地拍回来" : "拍手接龙：老师拍 4 拍，大家照样子拍回来",
+          lyricMood ? "像哄小宝宝一样，用“lu”轻轻哼 1 2 3 2 1" : "用“mi—ma”轻轻跳着唱 1 3 5 3 1，声音圆圆的",
+        ],
+      }
+      : {
+        title: "发声练习",
+        steps: marchMood
+          ? [
+            "站直挺胸，短促有力吸气，用“beng”弹性跳音唱 1 3 5 3 1（三组）",
+            beatStep,
+            "找一找进行曲的步伐感：重拍落地干脆、不拖拍",
+          ]
+          : lyricMood
+            ? [
+              "缓吸缓呼：闻花香式吸气 4 拍，用“si”均匀细长吐气 8 拍",
+              "用连贯轻柔的“lu”唱 1 2 3 4 5 4 3 2 1，气息不断线",
+              beatStep,
+            ]
+            : [
+              "吸气 4 拍、保持 4 拍、慢慢呼气 8 拍，做两遍",
+              "用“mu—a”轻巧唱 1 3 5 3 1，每次升高半音，唱三组",
+              beatStep,
+            ],
+      },
     play: { title: "演奏准备", steps: ["对照图示检查坐姿（站姿）和持乐器的方法", "吹（弹）长音 1、3、5，每个音保持 4 拍，听音色是否干净", beatStep] },
-    listen: { title: "聆听准备", steps: ["坐端正，闭上眼睛，安静 10 秒", young ? "听老师弹两个音：哪个高、哪个低？用手比一比" : "听两段不同的音乐，说出它们情绪的差别", "约定：主题出现时举起右手"] },
+    listen: { title: "聆听准备", steps: [young ? "小眼睛闭一闭，耳朵竖起来，安静 5 秒" : "坐端正，闭上眼睛，安静 10 秒", young ? "听老师弹两个音：高音举手，低音拍腿" : "听两段不同的音乐，说出它们情绪的差别", "约定：主题出现时举起右手"] },
     create: { title: "节奏热身", steps: [beatStep, "节奏接龙：每人拍一小节，不能和前一个人一样", "用拍手、拍腿、跺脚三种声音拍同一个节奏，比较音色"] },
   }[kind];
 
   const scene = {
-    sing: young ? `小朋友，今天我们要学唱一首新歌${work}。先听一听，歌里唱了什么？` : `今天我们学习${work}。先完整听一遍，说说歌曲给你的第一印象。`,
+    sing: young ? `听一听《${work.replace(/^《|》$/g, "")}》，歌里唱了谁？心情怎样？` : `今天我们学习${work}。先完整听一遍，说说歌曲给你的第一印象。`,
     play: `今天我们学习演奏${work}。先听示范演奏，看看手指怎样动。`,
-    listen: `今天我们来欣赏${work}。先不看介绍，完整听一遍，一边听一边想象音乐描绘了怎样的画面。`,
+    listen: young ? `闭上眼睛听一听${work}，你脑海里看到了什么画面？` : `今天我们来欣赏${work}。先不看介绍，完整听一遍，一边听一边想象音乐描绘了怎样的画面。`,
     create: `今天我们以${work}为素材来编创音乐。先听一听，找出你印象最深的节奏。`,
   }[kind];
 

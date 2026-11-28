@@ -3,6 +3,7 @@ import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "rea
 import { melodiesFor } from "../../lib/lesson/melodies";
 import { buildPlan, checkPlan, fitMinutes, planText, resolvePlanRequest, type LessonPlan, type PlanIssue, type PlanResource } from "../../lib/lesson/plan";
 import { applyBackup, collectBackup, planDocx, planPrintHtml, readBackup, saveFile } from "../../lib/lesson/plan-export";
+import { buildPptxFromPlan, downloadPptx } from "../../lib/lesson/pptx-export";
 import { syncPlanToSlides } from "../../lib/lesson/plan-sync";
 import { LESSON_KINDS, lessonKindOf, type LessonFact, type LessonKind } from "../../lib/lesson/reflective";
 import type { Melody } from "../../lib/lesson/jianpu";
@@ -236,6 +237,13 @@ function PlanEditor({ bookKey, workId, context, asked, assetUrl, books, graph, o
     saveFile(planDocx(plan), `${bareWorkName(plan.workName)}教学设计.docx`);
     setMessage("Word 教案已保存到下载文件夹，可以用 Word 或 WPS 打开继续修改。");
   };
+  const exportPptx = () => {
+    if (!plan) return;
+    const ok = downloadPptx(buildPptxFromPlan(plan), plan.workName);
+    setMessage(ok
+      ? "PPTX 教学课件已保存到下载文件夹（含演讲者备注，可在 PowerPoint / WPS / 希沃白板中直接编辑）。"
+      : "当前环境不支持文件下载。");
+  };
   const print = () => {
     if (!plan) return;
     const frame = document.createElement("iframe");
@@ -310,6 +318,7 @@ function PlanEditor({ bookKey, workId, context, asked, assetUrl, books, graph, o
       <p className="plan-rail-title">带走教案</p>
       <span className={`plan-check ${fixes ? "is-fix" : "is-ok"}`}>{fixes ? `教案检查：${fixes} 处需要改` : "教案检查：通过"}</span>
       <button type="button" className="is-main" onClick={exportWord}>导出 Word</button>
+      <button type="button" onClick={exportPptx} title="导出标准 16:9 PowerPoint / 希沃白板可编辑课件（含演讲者备注）">导出 PPTX</button>
       <button type="button" onClick={print}>打印</button>
       <button type="button" onClick={copy}>复制文字</button>
       <button type="button" className="is-wide" onClick={syncToSlides}>同步到上课课件</button>
