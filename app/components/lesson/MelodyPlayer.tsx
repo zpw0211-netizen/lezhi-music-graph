@@ -15,7 +15,7 @@ import { findVocal, vocalCredit, type Vocal } from "../../lib/lesson/vocal";
 import { loadPercussionStrokes, percussionKind, playPercussion } from "../../lib/lesson/percussion";
 import { sharedAssetUrl } from "../../lib/app/assets";
 import { ACC_STYLES, accompaniment, type AccStyle } from "../../lib/lesson/accompany";
-import { barBeatSpans, countInBeatsOf, normalizeLoopRange, transposedKeyLabel, VOCAL_RATES, type VocalRate } from "../../lib/lesson/classroom-helpers";
+import { barBeatSpans, buildMelodySections, countInBeatsOf, normalizeLoopRange, transposedKeyLabel, VOCAL_RATES, type VocalRate } from "../../lib/lesson/classroom-helpers";
 
 type Line = { label: string; bars: MelodyNote[][] };
 type BeamRun = { start: number; end: number; level: number };
@@ -321,6 +321,15 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   const [singClick, setSingClick] = useState(true);
   const [cueFirst, setCueFirst] = useState(false);
   const phrases = useMemo(() => splitPhrases(melody.bars, phraseMode), [melody.bars, phraseMode]);
+  const sections = useMemo(() => (partLevels ? null : buildMelodySections(melody.bars, melody.marks, phrases)), [partLevels, melody.bars, melody.marks, phrases]);
+  const activeBarIndex = useMemo(() => {
+    const idx = current[0] ?? -1;
+    if (idx < 0) return -1;
+    const barOffsets = offsets[0] ?? [];
+    let bar = barOffsets.length - 1;
+    while (bar > 0 && barOffsets[bar] > idx) bar -= 1;
+    return bar;
+  }, [current, offsets]);
   const activePhrase = follow ? phrases[follow.phrase] : null;
   const canFollow = !rhythmOnly && phrases.length > 1;
   const instrumentLabel = timbres.find((item) => item.id === instrument)?.label ?? "钢琴";
@@ -1079,6 +1088,33 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
         {loopActive ? "■ 停止循环" : "↻ 循环播放"}
       </button>
       <small>也可直接点击下方谱面任意小节选起止范围；平时点击任意小节可直接从该小节起播。</small>
+    </div>}
+    {sections && <div className={`melody-sections is-${sections.kind}`} role="group" aria-label={sections.kind === "form" ? "曲式结构进度条" : "乐句结构进度条"}>
+      <span className="melody-sections-label">{sections.kind === "form" ? "曲式结构" : "乐句导航"}</span>
+      <div className="melody-sections-track">
+        {sections.items.map((sec, idx) => {
+          const isNow = activeBarIndex >= sec.startBar && activeBarIndex <= sec.endBar;
+          return <button
+            key={`${sec.label}-${idx}`}
+            type="button"
+            className={`melody-sec-btn tone-${sec.tone}${isNow ? " is-now" : ""}`}
+            style={{ flexGrow: sec.weight }}
+            disabled={loadingSampler || !!follow}
+            title={loopOpen ? `选中 ${sec.label}（第 ${sec.startBar + 1}–${sec.endBar + 1} 小节）循环` : `播放 ${sec.label}（第 ${sec.startBar + 1}–${sec.endBar + 1} 小节）`}
+            onClick={() => {
+              if (loopOpen) {
+                setLoopStart(sec.startBar);
+                setLoopEnd(sec.endBar);
+              } else {
+                void playFrom(sec.startBar, sec.endBar, false);
+              }
+            }}
+          >
+            <b>{sec.label}</b>
+            <small>{sec.endBar - sec.startBar + 1}小节</small>
+          </button>;
+        })}
+      </div>
     </div>}
     {canFollow && followOpen && <div className={`melody-follow${follow ? ` is-${follow.kind}` : ""}`} role="group" aria-label="跟唱">
       {follow ? <>

@@ -428,3 +428,50 @@ export function PodiumToolkit({ onClose }: { onClose: () => void }) {
     </aside>
   );
 }
+
+/** 教师提词卡：课上随时折叠/展开，把设计意图、重难点、板书与大屏大字开关收在右上角。 */
+export function TeleprompterCard({
+  slideTitle,
+  designNote,
+  customNote,
+  focusKey,
+  focusHard,
+  boardNote,
+  compact,
+  onToggleCompact,
+  onClose,
+}: {
+  slideTitle: string;
+  designNote?: string;
+  customNote?: string;
+  focusKey?: string;
+  focusHard?: string;
+  boardNote?: string;
+  compact: boolean;
+  onToggleCompact: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <aside className="present-teleprompter" aria-label="教师提词卡">
+      <header className="present-tele-head">
+        <strong>教师提词 · {slideTitle}</strong>
+        <button type="button" aria-label="收起提词卡" onClick={onClose}><WorkbenchIcon name="close" /></button>
+      </header>
+      <div className="present-tele-body">
+        <label className="present-tele-compact">
+          <input type="checkbox" checked={compact} onChange={onToggleCompact} />
+          <span>大屏精简模式（放大核心字号，照顾教室后排）</span>
+        </label>
+        {designNote && <p><b>设计意图</b>{designNote}</p>}
+        {customNote && <p><b>本页备注</b>{customNote}</p>}
+        {(focusKey || focusHard) && (
+          <div className="present-tele-focus">
+            {focusKey && <p><b>重点</b>{focusKey}</p>}
+            {focusHard && <p><b>难点</b>{focusHard}</p>}
+          </div>
+        )}
+        {boardNote && <p className="present-tele-board"><b>板书设计</b><span>{boardNote}</span></p>}
+      </div>
+    </aside>
+  );
+}

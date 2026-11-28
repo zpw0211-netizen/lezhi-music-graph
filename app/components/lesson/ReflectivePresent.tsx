@@ -8,7 +8,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ChangeEvent, CSSProperties, ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { MelodySet } from "./MelodyPlayer";
-import { AnnotationLayer, AnnotationToolbar, LocalMediaDock, PodiumToolkit, type LocalMediaItem, type PenKind, type Stroke } from "./ClassroomExtras";
+import { AnnotationLayer, AnnotationToolbar, LocalMediaDock, PodiumToolkit, TeleprompterCard, type LocalMediaItem, type PenKind, type Stroke } from "./ClassroomExtras";
+import { applySlideOrder, compressSlideImage, createCustomSlide, exportClassroomSummaryPng, moveSlideKey, type CustomSlide } from "../../lib/lesson/classroom-export";
 import type { Melody } from "../../lib/lesson/melodies";
 import { WorkbenchIcon } from "../WorkbenchIcon";
 import { ExplorationPage } from "../exploration/ExplorationPage";
@@ -29,7 +30,7 @@ type Question = { id: string; prompt: string; options: string[]; answer: string 
 // art：这一页右侧的课件插画（public/art/lesson/<art>.webp，人教版由 editions/renjiao 覆盖成剪纸风格的同名图）。
 type Slide = { key: string; stage: StageKey; step: string; title: string; steps: number; art?: string; render: (step: number) => ReactNode };
 // skin：老师在备课里指定的主题图；"none" 是不用主题图，不写就自动：有本课专属插图用专属插图，没有按本课数据选主题图。
-type Saved = { kind?: LessonKind; hidden?: string[]; edits?: Record<string, string>; skin?: SkinKey | "none"; syncedFromPlanAt?: string; boardNote?: string };
+type Saved = { kind?: LessonKind; hidden?: string[]; edits?: Record<string, string>; skin?: SkinKey | "none"; syncedFromPlanAt?: string; boardNote?: string; customSlides?: CustomSlide[]; order?: string[]; compact?: boolean };
 
 const STORAGE_PREFIX = "yapu-reflective:";
 
@@ -168,10 +169,35 @@ export function ReflectivePresent({
       }}>{value}</Tag>;
   }, [preparing, saved.edits, update]);
 
-  // 课堂互动：初听感知表的勾选、小组共识板、自评星级——只在本次上课中保留。
-  const [picks, setPicks] = useState<Record<string, string[]>>({});
-  const [boards, setBoards] = useState<string[]>(["", "", "", ""]);
-  const [stars, setStars] = useState<Record<string, number>>({});
+  // 课堂互动：初听感知表的勾选、小组共识板、自评星级——本会话内自动暂存，防误退丢失，并支持一键导出课堂记录图。
+  const sessionKey = `yapu-session:${storageKey}`;
+  const [sessionInit] = useState<{ picks: Record<string, string[]>; boards: string[]; stars: Record<string, number> }>(() => {
+    try {
+      const raw = window.sessionStorage.getItem(sessionKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { picks?: Record<string, string[]>; boards?: string[]; stars?: Record<string, number> };
+        return {
+          picks: parsed.picks ?? {},
+          boards: Array.isArray(parsed.boards) && parsed.boards.length === 4 ? parsed.boards : ["", "", "", ""],
+          stars: parsed.stars ?? {},
+        };
+      }
+    } catch { /* ignore */ }
+    return { picks: {}, boards: ["", "", "", ""], stars: {} };
+  });
+  const [picks, setPicks] = useState<Record<string, string[]>>(sessionInit.picks);
+  const [boards, setBoards] = useState<string[]>(sessionInit.boards);
+  const [stars, setStars] = useState<Record<string, number>>(sessionInit.stars);
+  useEffect(() => {
+    try { window.sessionStorage.setItem(sessionKey, JSON.stringify({ picks, boards, stars })); } catch { /* ignore */ }
+  }, [sessionKey, picks, boards, stars]);
+  const [exportNote, setExportNote] = useState("");
+  const [teleprompterOpen, setTeleprompterOpen] = useState(false);
+  const teleprompterOpenRef = useRef(false);
+  useEffect(() => { teleprompterOpenRef.current = teleprompterOpen; }, [teleprompterOpen]);
+  const customImageInputRef = useRef<HTMLInputElement | null>(null);
+  const customImageTargetId = useRef<string | null>(null);
+  const compact = Boolean(saved.compact);
   // 讲台课堂扩展：谱面画笔批注（按页暂存）、本地原曲音视频挂载、讲台工具箱（节拍器/定音键/倒计时）。
   const [annotating, setAnnotating] = useState(false);
   const [pen, setPen] = useState<PenKind>("red");
@@ -431,16 +457,91 @@ export function ReflectivePresent({
     </div> },
   ];
 
-  const allSlides = model === "regular" ? regularSlides : reflectiveSlides;
+  const updateCustomSlide = (id: string, patch: Partial<CustomSlide>) => {
+    const nextList = (saved.customSlides ?? []).map((item) => (item.id === id ? { ...item, ...patch } : item));
+    update({ customSlides: nextList });
+  };
+  const deleteCustomSlide = (id: string) => {
+    const key = `custom-${id}`;
+    update({
+      customSlides: (saved.customSlides ?? []).filter((item) => item.id !== id),
+      order: (saved.order ?? []).filter((k) => k !== key),
+      hidden: (saved.hidden ?? []).filter((k) => k !== key),
+    });
+  };
+  const openCustomImagePicker = (id: string) => {
+    customImageTargetId.current = id;
+    customImageInputRef.current?.click();
+  };
+  const onPickCustomImage = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    const targetId = customImageTargetId.current;
+    if (!file || !targetId) return;
+    try {
+      const dataUrl = await compressSlideImage(file);
+      updateCustomSlide(targetId, { imageDataUrl: dataUrl });
+    } catch { /* ignore invalid image */ }
+  };
+
+  const customSlideObjs: Slide[] = (saved.customSlides ?? []).map((cs) => ({
+    key: `custom-${cs.id}`,
+    stage: "construct" as StageKey,
+    step: "自定义页",
+    title: cs.title.trim() || "自定义页",
+    steps: 1,
+    render: () => (
+      preparing ? (
+        <div className="reflect-wide reflect-custom-edit">
+          <h2>自定义课件页</h2>
+          <label><span>页面标题</span>
+            <input value={cs.title} placeholder="例如：乐器实物观察 / 节奏卡片" onChange={(event) => updateCustomSlide(cs.id, { title: event.target.value })} />
+          </label>
+          <label><span>投影正文（大字展示给学生）</span>
+            <textarea rows={4} value={cs.body} placeholder="输入要投在大屏上的核心内容，换行分段…" onChange={(event) => updateCustomSlide(cs.id, { body: event.target.value })} />
+          </label>
+          <label><span>教师提词备注（仅在提词卡与备课中可见）</span>
+            <input value={cs.note ?? ""} placeholder="例如：提醒学生注意附点后的十六分音符" onChange={(event) => updateCustomSlide(cs.id, { note: event.target.value })} />
+          </label>
+          <div className="reflect-custom-actions">
+            <button type="button" onClick={() => openCustomImagePicker(cs.id)}>
+              {cs.imageDataUrl ? "更换配图" : "+ 插入本地图片"}
+            </button>
+            {cs.imageDataUrl && <button type="button" onClick={() => updateCustomSlide(cs.id, { imageDataUrl: undefined })}>移除配图</button>}
+            <button type="button" className="is-danger" onClick={() => deleteCustomSlide(cs.id)}>删除此自定义页</button>
+          </div>
+          {cs.imageDataUrl && <figure className="reflect-custom-preview"><Picture src={cs.imageDataUrl} alt={cs.title || "自定义配图"} /></figure>}
+        </div>
+      ) : (
+        <div className={`reflect-wide reflect-custom-view${cs.imageDataUrl ? " has-img" : ""}`}>
+          <div className="reflect-custom-copy">
+            <h2>{cs.title.trim() || "拓展展示"}</h2>
+            {cs.body.split(/\r?\n/).filter((line) => line.trim()).map((line, idx) => <p key={idx}>{phrased(line)}</p>)}
+          </div>
+          {cs.imageDataUrl && <figure className="reflect-custom-img"><Picture src={cs.imageDataUrl} alt={cs.title || "自定义配图"} /></figure>}
+        </div>
+      )
+    ),
+  }));
+
+  const baseSlides = model === "regular" ? regularSlides : reflectiveSlides;
+  const allSlides = applySlideOrder([...baseSlides, ...customSlideObjs], saved.order);
   const hidden = useMemo(() => new Set(saved.hidden ?? []), [saved.hidden]);
   const visibleSlides = allSlides.filter((slide) => !hidden.has(slide.key));
   const slides = preparing || !visibleSlides.length ? allSlides : visibleSlides;
   const [position, setPosition] = useState({ slide: 0, step: 0 });
-  const countsKey = slides.map((item) => `${item.key}:${item.steps}`).join(",");
-  const counts = useMemo(() => countsKey.split(",").map((item) => Number(item.split(":")[1])), [countsKey]);
-  const forward = useCallback(() => setPosition(({ slide, step }) => step + 1 < counts[slide] ? { slide, step: step + 1 } : slide + 1 < counts.length ? { slide: slide + 1, step: 0 } : { slide, step }), [counts, setPosition]);
-  const back = useCallback(() => setPosition(({ slide, step }) => step > 0 ? { slide, step: step - 1 } : slide > 0 ? { slide: slide - 1, step: counts[slide - 1] - 1 } : { slide, step }), [counts, setPosition]);
-  const goTo = useCallback((index: number) => setPosition({ slide: index, step: 0 }), [setPosition]);
+  const slideSteps = slides.map((item) => item.steps);
+  const countsRef = useRef(slideSteps);
+  useEffect(() => { countsRef.current = slideSteps; });
+  const forward = useCallback(() => setPosition(({ slide, step }) => {
+    const counts = countsRef.current;
+    return step + 1 < (counts[slide] ?? 1) ? { slide, step: step + 1 } : slide + 1 < counts.length ? { slide: slide + 1, step: 0 } : { slide, step };
+  }), []);
+  const back = useCallback(() => setPosition(({ slide, step }) => {
+    const counts = countsRef.current;
+    return step > 0 ? { slide, step: step - 1 } : slide > 0 ? { slide: slide - 1, step: Math.max(0, (counts[slide - 1] ?? 1) - 1) } : { slide, step };
+  }), []);
+  const goTo = useCallback((index: number) => setPosition({ slide: index, step: 0 }), []);
   const setModel = (next: Model) => {
     try { window.localStorage.setItem(MODEL_KEY, next); } catch { /* 不保存也能上课 */ }
     setModelState(next);
@@ -481,6 +582,7 @@ export function ReflectivePresent({
         if (annotatingRef.current) setAnnotating(false);
         else if (podiumOpenRef.current) setPodiumOpen(false);
         else if (mediaOpenRef.current) setMediaOpen(false);
+        else if (teleprompterOpenRef.current) setTeleprompterOpen(false);
         else closeRef.current();
       }
       else if (["ArrowRight", "PageDown"].includes(event.key)) { event.preventDefault(); forward(); }
@@ -593,6 +695,39 @@ export function ReflectivePresent({
   const isHidden = hidden.has(slide.key);
   const canToggleHidden = isHidden || visibleSlides.length > 1;
   const toggleHidden = () => update({ hidden: isHidden ? [...hidden].filter((key) => key !== slide.key) : [...hidden, slide.key] });
+  const addCustomSlide = () => {
+    const newSlide = createCustomSlide();
+    const newKey = `custom-${newSlide.id}`;
+    const currentKeys = allSlides.map((item) => item.key);
+    const insertAt = Math.max(0, currentKeys.indexOf(slide.key) + 1);
+    const nextOrder = [...currentKeys.slice(0, insertAt), newKey, ...currentKeys.slice(insertAt)];
+    update({ customSlides: [...(saved.customSlides ?? []), newSlide], order: nextOrder });
+    setPreparing(true);
+    setPosition({ slide: insertAt, step: 0 });
+  };
+  const moveCurrentSlide = (delta: -1 | 1) => {
+    const keys = allSlides.map((item) => item.key);
+    const idx = keys.indexOf(slide.key);
+    const nextOrder = moveSlideKey(keys, idx, delta);
+    if (nextOrder === keys) return;
+    update({ order: nextOrder });
+    setPosition({ slide: idx + delta, step: 0 });
+  };
+  const triggerExportSummary = () => {
+    const ok = exportClassroomSummaryPng({
+      work,
+      bookName,
+      unitName,
+      modelLabel: MODELS[model],
+      picks,
+      boards,
+      stars,
+    });
+    setExportNote(ok ? "✓ 课堂记录图已保存" : "导出失败");
+    window.setTimeout(() => setExportNote(""), 3000);
+  };
+  const activeCustomSlide = slide.key.startsWith("custom-") ? (saved.customSlides ?? []).find((cs) => `custom-${cs.id}` === slide.key) : undefined;
+  const currentAllIndex = allSlides.findIndex((item) => item.key === slide.key);
   const togglePreparing = () => {
     const next = !preparing;
     const nextSlides = next || !visibleSlides.length ? allSlides : visibleSlides;
@@ -601,7 +736,7 @@ export function ReflectivePresent({
     setPreparing(next);
   };
 
-  return <div ref={dialogRef} className="present reflect" data-stage={slide.stage} data-slide={slide.key} role="dialog" aria-modal="true" aria-label={`上课模式 · ${MODELS[model]}`} tabIndex={-1}
+  return <div ref={dialogRef} className={`present reflect${compact ? " is-compact-screen" : ""}`} data-stage={slide.stage} data-slide={slide.key} role="dialog" aria-modal="true" aria-label={`上课模式 · ${MODELS[model]}`} tabIndex={-1}
     style={artUrl ? { "--art": `url("${artUrl}")` } as CSSProperties : undefined}>
     <header className="reflect-band">
       <span className="reflect-band-stage"><em>{(model === "regular" ? REGULAR_ORDINALS : STAGE_ORDINALS)[stageIndex]}</em>{stage.name} · {stage.theme}</span>
@@ -624,6 +759,16 @@ export function ReflectivePresent({
           </select>
         </label>
         <button type="button" aria-pressed={isHidden} disabled={!canToggleHidden} onClick={toggleHidden}>{isHidden ? "上课时显示这一页" : "上课时隐藏这一页"}</button>
+        <button type="button" onClick={addCustomSlide}>+ 插一页</button>
+        <button type="button" disabled={currentAllIndex <= 0} onClick={() => moveCurrentSlide(-1)} title="把当前页向前移一页">← 左移</button>
+        <button type="button" disabled={currentAllIndex < 0 || currentAllIndex >= allSlides.length - 1} onClick={() => moveCurrentSlide(1)} title="把当前页向后移一页">右移 →</button>
+        {saved.order && saved.order.length > 0 && <button type="button" onClick={() => update({ order: undefined })}>恢复顺序</button>}
+        <label className="reflect-compact-toggle">
+          <input type="checkbox" checked={compact} onChange={(event) => update({ compact: event.target.checked })} />
+          大屏大字
+        </label>
+        <button type="button" onClick={triggerExportSummary}>导出课堂记录</button>
+        {exportNote && <span className="reflect-sync-badge">{exportNote}</span>}
         {!canToggleHidden && <span>上课至少保留一页。</span>}
         {!visibleSlides.length && <span>旧设置隐藏了全部页面，上课时会恢复显示。</span>}
         {legacy && <button type="button" onClick={() => update(legacy)}>将旧投屏设置导入本册</button>}
@@ -661,6 +806,20 @@ export function ReflectivePresent({
       />
     </div>
     <input ref={mediaInputRef} type="file" accept="audio/*,video/*" multiple hidden onChange={onAddLocalMedia} />
+    <input ref={customImageInputRef} type="file" accept="image/*" hidden onChange={(event) => void onPickCustomImage(event)} />
+    {teleprompterOpen && (
+      <TeleprompterCard
+        slideTitle={slide.title}
+        designNote={DESIGN_NOTES[slide.key]}
+        customNote={activeCustomSlide?.note}
+        focusKey={saved.edits?.["r-focus-key"] ?? regular.focus.key}
+        focusHard={saved.edits?.["r-focus-hard"] ?? regular.focus.hard}
+        boardNote={saved.boardNote}
+        compact={compact}
+        onToggleCompact={() => update({ compact: !compact })}
+        onClose={() => setTeleprompterOpen(false)}
+      />
+    )}
     {annotating && (
       <AnnotationToolbar
         pen={pen}
@@ -689,9 +848,13 @@ export function ReflectivePresent({
         className={`${index === current ? "active" : ""}${hidden.has(item.key) ? " is-hidden" : ""}`} aria-label={`第 ${index + 1} 页 ${item.title}`} aria-current={index === current ? "step" : undefined}
         style={{ "--i": index } as CSSProperties} onClick={() => goTo(index)} />)}</nav>
       <div className="present-nav">
+        <button type="button" aria-pressed={teleprompterOpen} title="打开教师提词卡与大屏大字开关" onClick={() => setTeleprompterOpen((on) => !on)}>提词</button>
         <button type="button" aria-pressed={annotating} title="在乐谱或课件上直接画线圈重点" onClick={() => setAnnotating((on) => !on)}>画笔</button>
         <button type="button" aria-pressed={mediaOpen} title="挂载本机原曲 MP3/视频在课件内播放" onClick={() => (localMedia.length ? setMediaOpen((on) => !on) : setMediaOpen(true))}>{localMedia.length ? `音视频(${localMedia.length})` : "音视频"}</button>
         <button type="button" aria-pressed={podiumOpen} title="讲台工具：节拍器、定音琴键、倒计时" onClick={() => setPodiumOpen((on) => !on)}>讲台</button>
+        {(slide.key === "r-review" || slide.key === "summary" || slide.key === "showcase" || slide.key === "consensus") && (
+          <button type="button" title="把本课感知表、共识板和自评星级存为 PNG 课堂记录图" onClick={triggerExportSummary}>{exportNote || "导出记录"}</button>
+        )}
         <button type="button" aria-pressed={preparing} onClick={togglePreparing}>{preparing ? "完成备课" : "备课"}</button>
         {canFullscreen && <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? "退出全屏" : "进入全屏"}>{isFullscreen ? "取消全屏" : "全屏"}</button>}
         <button type="button" onClick={back} aria-label="上一段"><WorkbenchIcon name="left" /><span>上一段</span></button>

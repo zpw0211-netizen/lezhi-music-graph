@@ -45,6 +45,7 @@ const SOURCES = {
   labScales: path.join(repoRoot, "app", "components", "lab", "heptatonic.ts"),
   lupanModel: path.join(repoRoot, "app", "components", "lab", "lupan-model.ts"),
   classroomHelpers: path.join(repoRoot, "app", "lib", "lesson", "classroom-helpers.ts"),
+  classroomExport: path.join(repoRoot, "app", "lib", "lesson", "classroom-export.ts"),
   planSync: path.join(repoRoot, "app", "lib", "lesson", "plan-sync.ts"),
 };
 
@@ -190,7 +191,8 @@ const { parseRoute, formatRoute, HOME_ROUTE } = await loaded.routing;
 const { isStarredWork, hasMelody, getScoreMedia, getPrintedPage, matchesBookScope, parseUnitTask } = await loaded.unitData;
 const { CHROMATIC_PITCH_NAMES, HEPTATONIC_MODES, heptatonicPhrase, transposePitchClass } = await loaded.labScales;
 const { makeLupanPhrase, normalizePitchClass, transposeTonicFromDrag } = await loaded.lupanModel;
-const { transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange } = await loaded.classroomHelpers;
+const { transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange, buildMelodySections } = await loaded.classroomHelpers;
+const { applySlideOrder, moveSlideKey } = await loaded.classroomExport;
 const { buildSlideSyncFromPlan, slideStorageKey } = await loaded.planSync;
 
 // ---- 测试登记（顶层 test()；node:test 在进程退出前执行，失败置非零退出码） ----
@@ -1049,6 +1051,34 @@ t("智能备课同步上课模式：正确映射目标、重难点、导入语�
   assert.equal(sync.edits["r-first-1"], "速度是快还是慢？");
   assert.equal(sync.edits["r-homework"], "回家把歌曲唱给家人听。");
   assert.equal(sync.boardNote, "《茉莉花》\n江南民歌 · 柔和连贯");
+});
+
+t("曲式结构进度条：优先按教材 marks 拆出 A/B/A′，无段标时按乐句拆段", () => {
+  const bars = Array.from({ length: 12 }, () => [{ d: 1, b: 2 }]);
+  const form = buildMelodySections(bars, { 0: "A", 4: "B", 8: "A′" });
+  assert.equal(form.kind, "form");
+  assert.equal(form.items.length, 3);
+  assert.deepEqual(form.items.map((x) => [x.label, x.startBar, x.endBar, x.tone]), [
+    ["A", 0, 3, "a"],
+    ["B", 4, 7, "b"],
+    ["A′", 8, 11, "a"],
+  ]);
+  const phrase = buildMelodySections(bars, undefined, [
+    { startBar: 0, endBar: 6, startBeat: 0, endBeat: 12 },
+    { startBar: 6, endBar: 12, startBeat: 12, endBeat: 24 },
+  ]);
+  assert.equal(phrase.kind, "phrase");
+  assert.equal(phrase.items.length, 2);
+  assert.equal(phrase.items[1].startBar, 6);
+  assert.equal(phrase.items[1].endBar, 11);
+});
+
+t("课件调序：applySlideOrder 保底不丢新页，moveSlideKey 边界安全", () => {
+  const slides = [{ key: "a" }, { key: "b" }, { key: "c" }, { key: "d" }];
+  assert.deepEqual(applySlideOrder(slides, ["c", "a"]).map((s) => s.key), ["c", "a", "b", "d"]);
+  assert.deepEqual(moveSlideKey(["a", "b", "c"], 1, -1), ["b", "a", "c"]);
+  assert.deepEqual(moveSlideKey(["a", "b", "c"], 0, -1), ["a", "b", "c"]);
+  assert.deepEqual(moveSlideKey(["a", "b", "c"], 2, 1), ["a", "b", "c"]);
 });
 
 // ---- 变异检查（父进程）：仅完整测试运行中预期用例失败才算捕获 ----

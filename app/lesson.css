@@ -462,3 +462,26 @@ button.lesson-point:hover { border-color:var(--hue); background:color-mix(in srg
 .present.reflect .melody-transpose, .present.reflect .melody-vocal-rate, .present.reflect .melody-countin { font-size:clamp(13px, 1.05vw, 16px); }
 .present.reflect .melody-transpose button, .present.reflect .melody-vocal-rate button { height:34px; padding:0 10px; }
 .present.reflect .melody-countin { height:34px; }
+
+/* ---- 曲式结构 / 乐句导航进度条 ---- */
+.melody-sections { display:flex; align-items:center; gap:10px; margin-top:10px; }
+.melody-sections-label { flex:none; font-size:12px; font-weight:600; color:#62675B; letter-spacing:.06em; white-space:nowrap; }
+.melody-sections-track { display:flex; flex:1 1 auto; min-width:0; gap:4px; }
+.melody-sec-btn { display:inline-flex; align-items:baseline; justify-content:center; gap:4px; min-width:0; height:30px; padding:0 8px; border:1px solid #CFDAD3; border-radius:8px; background:#F4F8F5; color:#1D2B24; font:600 12px/1 var(--font-ui, sans-serif); cursor:pointer; overflow:hidden; transition:background .15s, border-color .15s, transform .15s; }
+.melody-sec-btn b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.melody-sec-btn small { font-size:10.5px; font-weight:500; color:#62675B; white-space:nowrap; }
+.melody-sec-btn.tone-a { background:#EAF5EE; border-color:#B7DAC6; color:#165B37; }
+.melody-sec-btn.tone-b { background:#FBF2E4; border-color:#E5C999; color:#8A5612; }
+.melody-sec-btn.tone-c { background:#EDF2FB; border-color:#BFD1EE; color:#234F8C; }
+.melody-sec-btn.tone-intro { background:#F4F4F1; border-color:#D5D8D2; color:#4C554F; }
+.melody-sec-btn:hover:not(:disabled) { transform:translateY(-1px); border-color:#1E7A4A; }
+.melody-sec-btn.is-now { background:#1E7A4A; border-color:#1E7A4A; color:#fff; box-shadow:0 4px 12px -6px rgba(25, 77, 53, .7); }
+.melody-sec-btn.is-now small { color:rgba(255, 255, 255, .84); }
+.melody-sec-btn:disabled { opacity:.55; cursor:default; }
+.present.reflect .melody-sec-btn { height:36px; font-size:clamp(12px, 1.05vw, 15px); }
+@media (max-width:640px) {
+  .melody-sections { flex-direction:column; align-items:stretch; gap:5px; }
+  .melody-sections-track { flex-wrap:wrap; }
+  .melody-sec-btn { flex:1 1 28%; }
+  .melody-sec-btn small { display:none; }
+}

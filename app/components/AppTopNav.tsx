@@ -7,6 +7,7 @@ import { WorkbenchIcon } from "./WorkbenchIcon";
 import dynamic from "next/dynamic";
 import type { AccountView } from "./account/AccountPanel";
 import { useAccount } from "./account/AccountProvider";
+import { ACCOUNTS_ENABLED } from "@/lib/account/config";
 // The account SDK is large and only needed once someone opens the dialog.
 const AccountDialog = dynamic(() => import("./account/AccountDialog").then(module => module.AccountDialog));
 export type NavView = "home" | "records" | "plan" | "graph" | "assistant" | "research" | "lab" | "compose";
@@ -140,9 +141,9 @@ export function AppTopNav({ active, onNavigate, search, trailing, centerSlot, on
             </div>}
           </form>}
           {trailing}
-          <button type="button" className="account-nav-button" onClick={() => onAccount ? onAccount("login") : setAccountView("login")}>{profile ? "我的班级" : "登录／注册"}</button>
+          {ACCOUNTS_ENABLED && <button type="button" className="account-nav-button" onClick={() => onAccount ? onAccount("login") : setAccountView("login")}>{profile ? "我的班级" : "登录／注册"}</button>}
         </div>
       </div>
     </div>
-  </nav>{accountView && <AccountDialog view={accountView} onClose={() => setAccountView(null)} onBrowse={() => onNavigate("records")} />}</>;
+  </nav>{ACCOUNTS_ENABLED && accountView && <AccountDialog view={accountView} onClose={() => setAccountView(null)} onBrowse={() => onNavigate("records")} />}</>;
 }

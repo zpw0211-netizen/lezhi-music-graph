@@ -83,10 +83,13 @@
   .lupan-v2 .lupan-intro { padding-top: 6px; }
 }
 @media (max-width: 560px) {
+  .lupan-v2 .lupan-lab { padding-bottom: 36px; }
+  .lupan-v2 .lupan-stage { gap: 10px; }
+  .lupan-v2 .lupan-dial-wrap { width: min(100%, 360px); margin-inline: auto; }
   .lupan-v2 .lupan-intro h2 { font-size: 22px; white-space: normal; }
   .lupan-v2 .lupan-current-key b { font-size: 24px; }
   .lupan-v2 .lupan-scale-option-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lupan-v2 .lupan-five-key { min-height: 84px; }
+  .lupan-v2 .lupan-five-key { min-height: 76px; }
 }
 
 /* 七声时一排七个键：字小一号，“变宫”“变徵”不折行。 */
