@@ -527,6 +527,18 @@ t("路由：records 多段作品名保留全部路径段", () => {
   );
 });
 
+t("路由：花城版（hc-）与苏少版（ss-）课页和作品页保留册别", () => {
+  assert.deepEqual(parseRoute(formatRoute({ view: "lesson", book: "hc-g7s1", work: "歌唱祖国" })), { view: "lesson", book: "hc-g7s1", work: "歌唱祖国" });
+  assert.deepEqual(parseRoute(formatRoute({ view: "work", book: "hc-g7s1", work: "歌唱祖国" })), { view: "work", book: "hc-g7s1", work: "歌唱祖国" });
+  assert.deepEqual(parseRoute(formatRoute({ view: "lesson", book: "ss-g1s1", work: "快乐的音乐娃" })), { view: "lesson", book: "ss-g1s1", work: "快乐的音乐娃" });
+  assert.deepEqual(parseRoute(formatRoute({ view: "work", book: "ss-g2s2", work: "向国歌致敬" })), { view: "work", book: "ss-g2s2", work: "向国歌致敬" });
+});
+
+t("路由：畸形百分号编码不抛出 URIError", () => {
+  assert.doesNotThrow(() => parseRoute("#/lesson/ss-g1s1/%E6%AD%8C%E5%94"));
+  assert.deepEqual(parseRoute("#/lesson/ss-g1s1/100%"), { view: "lesson", book: "ss-g1s1", work: "100%" });
+});
+
 t("中文与特殊字符：书名号会被 bare() 剥掉（锁定现行设计行为）", () => {
   // routing.ts 头注释明确 work 字段是不带《》的裸标题，因此带书名号的输入
   // 会得到剥壳结果——这是设计行为而非 bug，测试把它钉住。

@@ -8,7 +8,7 @@ import { syncPlanToSlides } from "../../lib/lesson/plan-sync";
 import { LESSON_KINDS, lessonKindOf, type LessonFact, type LessonKind } from "../../lib/lesson/reflective";
 import type { Melody } from "../../lib/lesson/jianpu";
 import { getScoreMedia, matchesBookScope } from "../../lib/app/unit-data";
-import { EDITION } from "../../lib/app/books";
+import { BOOK_BY_KEY, EDITION } from "../../lib/app/books";
 import { bareWorkName, type BookDirectory, type CanonicalGraph, type Entity } from "../../lib/app/types";
 import { STANDARD } from "../../lib/lesson/curriculum";
 import { MelodySet } from "./MelodyPlayer";
@@ -97,7 +97,7 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
       scoreUrls: getScoreMedia(work.media, bookKey).map((asset) => asset.url),
       related,
       defaultKind: lessonKindOf(mode ? valueOf(mode) : undefined, work.type, work.name),
-      grade: Number(bookKey.match(/g(\d)s\d/)?.[1]) || undefined,
+      grade: BOOK_BY_KEY.get(bookKey)?.grade ?? (Number(bookKey.match(/g(\d)s\d/)?.[1]) || undefined),
     };
   }, [bookKey, entityMap, relations, work]);
 

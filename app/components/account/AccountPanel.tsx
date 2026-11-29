@@ -81,9 +81,9 @@ export function AccountPanel({ initialView = "register", onBrowse }: { initialVi
           if (error) throw error;
         }
         if (draft.binding === "both" && stage === "primary") {
-          setStage("secondary");
           const { error } = await accountClient().auth.updateUser({ phone: draft.phone });
           if (error) throw error;
+          setStage("secondary");
           setMessage("邮箱已验证，请再输入手机收到的验证码。"); startCooldown();
         } else {
           // Let the user fix a taken username without losing contact verification.

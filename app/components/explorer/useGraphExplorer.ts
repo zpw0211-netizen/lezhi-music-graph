@@ -116,7 +116,9 @@ export function useGraphExplorer(
   const [activePathIndex, setActivePathIndex] = useState(0);
   const [cameraResetToken, setCameraResetToken] = useState(0);
   const [focusSelectionToken, setFocusSelectionToken] = useState(initialNodeId ? 1 : 0);
-  const bookDataState = useBookData(bookKey, books, loadBookData && graphMode !== "all");
+  const datasetBookMap = useMemo(() => new Map(books.map((book) => [book.key, book])), [books]);
+  const activeBookKey = datasetBookMap.has(bookKey) ? bookKey : (books[0]?.key ?? bookKey);
+  const bookDataState = useBookData(activeBookKey, books, loadBookData && graphMode !== "all");
 
   // Until the reader picks a node, the most widely shared cross-book concept is the selection.
   const defaultSelectedId = useMemo(
@@ -127,9 +129,8 @@ export function useGraphExplorer(
     [canonicalGraph],
   );
   const requestedSelectedId = chosenId || defaultSelectedId;
-  const datasetBookMap = useMemo(() => new Map(books.map((book) => [book.key, book])), [books]);
-  const currentDirectory = datasetBookMap.get(bookKey) ?? books[0];
-  const currentBook = bookDataState.book?.key === bookKey
+  const currentDirectory = datasetBookMap.get(activeBookKey) ?? books[0];
+  const currentBook = bookDataState.book?.key === activeBookKey
       ? bookDataState.book
       : currentDirectory
         ? { ...currentDirectory, entities: EMPTY_ENTITIES, triples: EMPTY_TRIPLES, evidenceByTriple: {}, relations: {} }

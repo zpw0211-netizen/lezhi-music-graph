@@ -68,7 +68,7 @@ export function unitWorksAnswer(question: string, units: UnitCatalog[], books: R
   return answerFromDirectory(`${unit.name}（${bookTitle}）按教材单元目录共收录 ${works.length} 首作品：${listed}。`, evidence);
 }
 
-const EDITION_WORDS = /人民音乐出版社|人民教育出版社|湖南文艺出版社|花城出版社|(?:人音|人教|湘艺|花城|高中)版?|简谱|五线谱/g;
+const EDITION_WORDS = /人民音乐出版社|人民教育出版社|湖南文艺出版社|花城出版社|江苏凤凰少年儿童出版社|(?:人音|人教|湘艺|花城|苏少|高中)版?|简谱|五线谱/g;
 const VOLUME_WORDS = /[一二三四五六七八九1-9](?:年级)?(?:[上下](?:册|学期)?)?|年级/g;
 
 /** “三年级上册有哪些作品？”：只问某一册（或某年级）收了哪些作品，不带拍号、单元等其他条件。 */

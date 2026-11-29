@@ -104,6 +104,13 @@ for (const q of ["八年级下册有哪些作品？", "湘艺版八下有哪些�
 }
 for (const q of ["八下有哪些作品用了 2/4 拍？", "八下有哪些作品适合合唱？", "哪些作品用了 2/4 拍？", "八下第一单元有哪些作品？", "《久久不见久久见》在八下吗？"])
   assert.equal(isVolumeWorksQuestion(q), false, q);
+assert.equal(isVolumeWorksQuestion("苏少版一上有哪些作品？"), true);
+assert.equal(isVolumeWorksQuestion("江苏凤凰少年儿童出版社二年级下册有哪些歌曲？"), true);
+const { requestedVolumes } = await compile("app/lib/ai/book-volume.ts");
+assert.deepEqual(requestedVolumes("介绍一下《歌唱祖国》是谁写的？"), []);
+assert.deepEqual(requestedVolumes("查一下哪些作品用了 2/4 拍？"), []);
+assert.deepEqual(requestedVolumes("苏少版一下有哪些作品？"), ["g1s2"]);
+assert.deepEqual(requestedVolumes("一下有哪些作品？"), ["g1s2"]);
 assert.match(volumeWorksAnswer("三上有哪些作品？", catalog, directoryBooks).answer, /没有这一册/);
 
 const index = JSON.parse(await readFile("public/data/graph-index.json", "utf8"));

@@ -217,7 +217,7 @@ function findMelodies(bookKey: string | undefined, names: string[]): { melodies:
       const bare = name.replace(/^《|》$/g, "");
       if (book[bare]?.length) return { melodies: book[bare], name };
       if (bookKey.startsWith("ss-")) {
-        const mapped = SS_MELODY_ALIASES[bookKey]?.[bare];
+        const mapped = SS_MELODY_ALIASES[bookKey]?.[name] ?? SS_MELODY_ALIASES[bookKey]?.[bare];
         if (mapped && book[mapped]?.length) return { melodies: book[mapped], name: mapped };
         const stripped = bare.replace(/（(?:选段|片段|一)）$/, "");
         if (stripped !== bare && book[stripped]?.length) return { melodies: book[stripped], name: stripped };

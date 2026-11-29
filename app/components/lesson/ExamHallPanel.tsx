@@ -93,10 +93,11 @@ export function ExamHallPanel({
     setNotice("");
   };
 
-  const drawnMelodies = useMemo(
-    () => (drawnWork ? melodiesFor(melodyBookOf(bookKey), `《${drawnWork}》`) : []),
-    [bookKey, drawnWork],
-  );
+  const drawnMelodies = useMemo(() => {
+    if (!drawnWork) return [];
+    const rawName = playableLessons.find((entity) => bareWorkName(entity.name) === drawnWork)?.name;
+    return melodiesFor(melodyBookOf(bookKey), ...(rawName ? [rawName] : []), `《${drawnWork}》`, drawnWork);
+  }, [bookKey, drawnWork, playableLessons]);
 
   const recordGrade = (grade: ExamGrade) => {
     if (!drawnWork) {

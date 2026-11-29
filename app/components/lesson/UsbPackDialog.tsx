@@ -58,12 +58,13 @@ export function UsbPackDialog({
   const [selectedKeys, setSelectedKeys] = useState<string[]>(() => {
     const init = new Set<string>();
     if (currentWorkName) {
-      const m = melodiesFor(melodyBook(defaultBookKey), `《${bareWorkName(currentWorkName)}》`);
-      if (m.length) init.add(`${defaultBookKey}:::${bareWorkName(currentWorkName)}`);
+      const clean = bareWorkName(currentWorkName);
+      const m = melodiesFor(melodyBook(defaultBookKey), currentWorkName, `《${clean}》`, clean);
+      if (m.length) init.add(`${defaultBookKey}:::${clean}`);
     }
     for (const cls of classes) {
       const clean = bareWorkName(cls.workName);
-      if (clean && melodiesFor(melodyBook(cls.bookKey), `《${clean}》`).length) {
+      if (clean && melodiesFor(melodyBook(cls.bookKey), cls.workName, `《${clean}》`, clean).length) {
         init.add(`${cls.bookKey}:::${clean}`);
       }
     }
@@ -109,12 +110,14 @@ export function UsbPackDialog({
     for (const key of selectedKeys) {
       const [bk, work] = key.split(":::");
       if (!bk || !work) continue;
-      const list = melodiesFor(melodyBook(bk), `《${work}》`);
+      const entity = lessonsOf(bk).find((item) => bareWorkName(item.name) === work);
+      const rawName = entity?.name ?? `《${work}》`;
+      const list = melodiesFor(melodyBook(bk), rawName, `《${work}》`, work);
       if (!list.length) continue;
       const snippet = readSavedPlanSnippet(bk, work);
       out.push({
         id: `tb-${bk}-${work}`,
-        title: `《${work}》`,
+        title: rawName.startsWith("《") ? rawName : `《${work}》`,
         bookTitle: bookMap.get(bk) ?? bk,
         sourceTag: "教材",
         melody: list[0],

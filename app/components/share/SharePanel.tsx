@@ -137,17 +137,20 @@ export function ScanDialog({ onClose }: { onClose: () => void }) {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera api");
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
+        if (!alive) { stream.getTracks().forEach((track) => track.stop()); return; }
         const jsQR = await loadQrReader();
-        if (!alive) return;
-        const video = videoRef.current!;
+        if (!alive) { stream.getTracks().forEach((track) => track.stop()); return; }
+        const video = videoRef.current;
+        if (!video) { stream.getTracks().forEach((track) => track.stop()); return; }
         video.srcObject = stream;
         await video.play();
+        if (!alive) { stream.getTracks().forEach((track) => track.stop()); return; }
         setStatus("把学生屏幕上的二维码对准摄像头，离近一点。");
         let last = 0;
         const tick = (now: number) => {
           if (!alive) return;
           frame = requestAnimationFrame(tick);
-          if (now - last < 180 || video.readyState < 2 || !context) return;
+          if (now - last < 180 || video.readyState < 2 || !context || !video.videoWidth || !video.videoHeight) return;
           last = now;
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;

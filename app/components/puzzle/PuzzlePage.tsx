@@ -247,7 +247,13 @@ export function PuzzlePage() {
     : <JianpuPhrase phrase={song.phrases[card]} meter={song.melody.meter} words={showWords} />;
 
   const drag = (card: number) => (event: DragEvent) => { event.dataTransfer.setData("text/plain", String(card)); event.dataTransfer.effectAllowed = "move"; setPicked(card); };
-  const drop = (slot: number) => (event: DragEvent) => { event.preventDefault(); const card = Number(event.dataTransfer.getData("text/plain")); if (Number.isInteger(card)) place(card, slot); };
+  const drop = (slot: number) => (event: DragEvent) => {
+    event.preventDefault();
+    const raw = event.dataTransfer.getData("text/plain").trim();
+    if (!raw) return;
+    const card = Number(raw);
+    if (Number.isInteger(card) && card >= 0 && card < song.phrases.length) place(card, slot);
+  };
 
   const playIcon = (on: boolean) => (on
     ? <span className="pz-eq" aria-hidden="true"><i /><i /><i /></span>

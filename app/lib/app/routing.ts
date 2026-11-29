@@ -71,27 +71,31 @@ function buildRoute(view: AppView, detail: string | undefined): AppRoute {
   return { view };
 }
 
+const safeDecode = (part: string) => {
+  try { return decodeURIComponent(part); } catch { return part; }
+};
+
 /** Read the page from `location.hash`, falling back to the legacy query string. */
 export function parseRoute(hash: string, search = ""): AppRoute {
   if (hash.startsWith("#/")) {
     const [rawView, ...rest] = hash.slice(2).split("/");
-    const view = decodeURIComponent(rawView) as AppView;
+    const view = safeDecode(rawView) as AppView;
     if (RENAMED[rawView]) return { view: RENAMED[rawView] };
     if (!VIEWS.has(view)) return HOME_ROUTE;
     // 智能备课：#/plan/g8s1/菊花台，分册和课题都可以省略。
     // 核心知识点图：#/kmap/g7s1/附点节奏，路由里的 work 是知识点或作品的名字。
     if (view === "records" || view === "plan" || view === "kmap") {
-      const [book, ...workParts] = rest.map(decodeURIComponent);
+      const [book, ...workParts] = rest.map(safeDecode);
       const work = workParts.join("/");
       return { view, ...(book ? { book } : {}), ...(work ? { work } : {}) };
     }
     if (view === "lesson" || view === "work") {
-      const parts = rest.map(decodeURIComponent);
-      const book = parts.length >= 2 && /^(?:(?:pep-|xy-)?g\d+s\d|hs-m\d+)$/.test(parts[0]) ? parts.shift() : undefined;
+      const parts = rest.map(safeDecode);
+      const book = parts.length >= 2 && /^(?:(?:pep-|xy-|hc-|ss-)?g\d+s\d|hs-m\d+)$/.test(parts[0]) ? parts.shift() : undefined;
       const work = parts.join("/");
       return work ? { view, ...(book ? { book } : {}), work: bare(work) } : { view: "records" };
     }
-    const detail = rest.length ? decodeURIComponent(rest.join("/")) : undefined;
+    const detail = rest.length ? safeDecode(rest.join("/")) : undefined;
     return buildRoute(view, detail || undefined);
   }
   const params = new URLSearchParams(search);

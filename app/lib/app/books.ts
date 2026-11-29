@@ -62,6 +62,6 @@ export function volumeNumeral(bookKey: string, books: readonly { key: string }[]
 /** "七年级上册" style label; 高中 books are named by module instead ("必修1 音乐鉴赏"). */
 export function gradeTermLabel(book: { key: string; grade?: number; semester?: string }): string {
   const record = BOOK_BY_KEY.get(book.key);
-  if (record?.stage === "高中") return record.fullName;
+  if (record && (record.stage as string) === "高中") return record.fullName;
   return `${book.grade ?? record?.grade ?? ""}年级${book.semester ?? record?.semester ?? ""}`;
 }

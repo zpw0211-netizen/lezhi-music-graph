@@ -332,12 +332,16 @@ export function buildPlan(input: {
 export function fitMinutes(stages: PlanStage[], minutes: number): { stages: PlanStage[]; minutes: number } {
   let kept = stages;
   if (minutes < 25) kept = stages.filter((stage) => stage.key !== "transfer" || stage.activities.some((item) => item.added));
+  if (!kept.length) return { stages: kept, minutes };
   const base = kept.reduce((sum, stage) => sum + stage.minutes, 0);
-  const scaled = kept.map((stage) => ({ ...stage, minutes: Math.max(2, Math.round((stage.minutes / base) * minutes)) }));
+  const scaled = kept.map((stage) => ({
+    ...stage,
+    minutes: Math.max(2, Math.round((base > 0 ? stage.minutes / base : 1 / kept.length) * minutes)),
+  }));
   // 四舍五入的差额补给最长的环节，保证合计等于课时。
   const diff = minutes - scaled.reduce((sum, stage) => sum + stage.minutes, 0);
   const longest = scaled.reduce((best, stage, i) => (stage.minutes > scaled[best].minutes ? i : best), 0);
-  scaled[longest] = { ...scaled[longest], minutes: scaled[longest].minutes + diff };
+  scaled[longest] = { ...scaled[longest], minutes: Math.max(1, scaled[longest].minutes + diff) };
   return { stages: scaled, minutes };
 }
 

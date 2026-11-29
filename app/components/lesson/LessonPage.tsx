@@ -486,7 +486,7 @@ export function LessonPage({
       workName={work.name}
       workType={work.type}
       mode={lesson.learningMode ? valueOf(lesson.learningMode) : undefined}
-      grade={Number(lesson.bookKey?.match(/g(\d)s\d/)?.[1]) || undefined}
+      grade={BOOK_BY_KEY.get(lesson.bookKey ?? "")?.grade ?? (Number(lesson.bookKey?.match(/g(\d)s\d/)?.[1]) || undefined)}
       bookName={lesson.book?.name}
       unitName={lesson.unit?.name ?? ""}
       scorePage={scorePage}

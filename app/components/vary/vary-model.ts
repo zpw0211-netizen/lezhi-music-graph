@@ -19,7 +19,7 @@ export function isTheme(value: unknown): value is Theme {
   if (!theme || typeof theme.id !== "string" || typeof theme.title !== "string" || typeof theme.source !== "string") return false;
   if (!isVaryMeter(theme.meter) || !Array.isArray(theme.bars) || !theme.bars.length || theme.bars.length > 16) return false;
   return theme.bars.every((bar) => Array.isArray(bar) && bar.length > 0
-    && bar.every((note) => Number.isInteger(note.d) && note.d >= 0 && note.d <= 7 && Number.isInteger(note.o) && Math.abs(note.o) <= 1 && [0.5, 1, 1.5, 2, 3, 4].includes(note.b))
+    && bar.every((note) => note && typeof note === "object" && Number.isInteger(note.d) && note.d >= 0 && note.d <= 7 && Number.isInteger(note.o) && Math.abs(note.o) <= 1 && [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4].includes(note.b))
     && Math.abs(bar.reduce((sum, note) => sum + note.b, 0) - beatsOf(theme.meter)) < 1e-6);
 }
 

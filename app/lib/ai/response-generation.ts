@@ -28,9 +28,13 @@ export async function generateAnswer(retrieval: Retrieval, question: string, his
   const payload = await response.json() as { choices?: { finish_reason?: string; message?: { content?: string } }[] };
   const choice = payload.choices?.[0];
   if (choice?.finish_reason === "length") throw new Error("Incomplete model response");
-  const result = JSON.parse(choice?.message?.content ?? "") as { answer: string; shortAnswer: string; auxiliaryExplanation: string; usedEvidenceIds: string[]; confidence: AnswerResult["confidence"] };
-  if (!result.answer?.trim() || !result.shortAnswer?.trim() || !Array.isArray(result.usedEvidenceIds) || !["supported", "limited", "insufficient"].includes(result.confidence)) throw new Error("Invalid model result");
+  const result = JSON.parse(choice?.message?.content ?? "") as { answer?: unknown; shortAnswer?: unknown; auxiliaryExplanation?: unknown; usedEvidenceIds?: unknown; confidence?: unknown };
+  if (typeof result.answer !== "string" || !result.answer.trim() || typeof result.shortAnswer !== "string" || !result.shortAnswer.trim() || !Array.isArray(result.usedEvidenceIds) || !["supported", "limited", "insufficient"].includes(String(result.confidence))) throw new Error("Invalid model result");
   const allowedEvidence = new Set(retrieval.evidence.map(e => e.id));
-  if (result.usedEvidenceIds.some(id => !allowedEvidence.has(id))) throw new Error("Unknown model citation");
-  return { ...base, answer: result.answer, shortAnswer: result.shortAnswer, auxiliaryExplanation: result.auxiliaryExplanation ?? "", confidence: retrieval.missingKnowledge.length && result.confidence === "supported" ? "limited" : result.confidence, poweredBy: "gpt" };
+  if (result.usedEvidenceIds.some(id => typeof id !== "string" || !allowedEvidence.has(id))) throw new Error("Unknown model citation");
+  const usedIds = new Set(result.usedEvidenceIds as string[]);
+  const usedEvidence = usedIds.size ? retrieval.evidence.filter(e => usedIds.has(e.id)) : base.evidence;
+  const auxiliaryExplanation = typeof result.auxiliaryExplanation === "string" ? result.auxiliaryExplanation : "";
+  const confidence = result.confidence as AnswerResult["confidence"];
+  return { ...base, answer: result.answer, shortAnswer: result.shortAnswer, evidence: usedEvidence, auxiliaryExplanation, confidence: retrieval.missingKnowledge.length && confidence === "supported" ? "limited" : confidence, poweredBy: "gpt" };
 }

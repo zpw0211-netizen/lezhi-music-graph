@@ -180,6 +180,7 @@ export function AssistantPage({
         if (!response.ok) throw new Error("教材出处读取失败");
         return response.json() as Promise<EvidencePayload>;
       });
+      promise.catch(() => { if (cache.current.get(key) === promise) cache.current.delete(key); });
       cache.current.set(key, promise);
     }
     return promise;
@@ -188,9 +189,9 @@ export function AssistantPage({
   const askModel = async (q: string): Promise<AnswerResult | null> => {
     if (!AI_API_URL) return null;
     try {
-      const response = await fetch(`${AI_API_URL.replace(/\/$/, "")}/ask`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: q }), signal: AbortSignal.timeout(50000) });
+      const response = await fetch(`${AI_API_URL.replace(/\/$/, "")}/ask`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: q, edition: EDITION.key }), signal: AbortSignal.timeout(50000) });
       const body = await response.json() as { ok?: boolean } & Partial<AnswerResult>;
-      return response.ok && body.ok && typeof body.answer === "string" ? body as AnswerResult : null;
+      return response.ok && body.ok && typeof body.answer === "string" && Array.isArray(body.evidence) ? body as AnswerResult : null;
     } catch { return null; }
   };
 

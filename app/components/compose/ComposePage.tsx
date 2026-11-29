@@ -261,7 +261,7 @@ export function ComposePage() {
       let last = previous;
       while (room > 1e-6) {
         const piece = inspireBar(last, blocks, meter, false)[0];
-        const b = room >= 1 && unitOf(meter) === 1 ? 1 : 0.5;
+        const b = room >= 1 - 1e-6 && unitOf(meter) === 1 ? 1 : room >= 0.5 - 1e-6 ? 0.5 : 0.25;
         fresh.push({ ...piece, b });
         last = fresh.at(-1);
         room -= b;
