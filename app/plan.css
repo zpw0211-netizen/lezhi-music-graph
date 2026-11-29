@@ -278,3 +278,61 @@
 .wb-grade-pill.is-良好 { background:#EAF4F7; color:#1B5560; }
 .wb-grade-pill.is-合格 { background:#FBF4E6; color:#8A5612; }
 .wb-grade-pill.is-待提高 { background:#FBECE9; color:#8E2F25; }
+
+/* ---- U 盘离线便携包按钮 & 弹窗 ---- */
+.plan-v2 .plan-carry .plan-link.is-usb { border-color:var(--pine); background:color-mix(in srgb, var(--pine) 10%, var(--sheet)); color:var(--pine-deep, #194D35); font-weight:650; }
+.plan-v2 .plan-carry .plan-link.is-usb:hover { background:var(--pine); color:#fff; }
+.usb-modal-backdrop { position:fixed; inset:0; z-index:120; display:grid; place-items:center; padding:16px; background:rgba(16, 28, 22, .52); backdrop-filter:blur(2px); }
+.usb-modal { width:min(760px, 100%); max-height:min(88vh, 820px); display:flex; flex-direction:column; border:1px solid var(--line); border-radius:20px; background:var(--sheet); box-shadow:0 28px 64px -24px rgba(10, 26, 18, .65); overflow:hidden; }
+.usb-modal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; border-bottom:1px solid var(--line); background:linear-gradient(120deg, #EDF6F0 0%, #FAF7EE 100%); }
+.usb-modal-head h2 { margin:0; font-family:var(--font-display); font-size:20px; color:var(--ink); }
+.usb-modal-head small { display:block; margin-top:2px; font-size:12.5px; color:var(--ink-3); }
+.usb-modal-head > button { display:grid; place-items:center; width:32px; height:32px; border:1px solid var(--line); border-radius:50%; background:#fff; color:var(--ink-2); cursor:pointer; }
+.usb-modal-head > button svg { width:15px; height:15px; }
+.usb-modal-body { padding:16px 20px; overflow-y:auto; display:grid; gap:14px; }
+.usb-tips { padding:10px 14px; border-left:3px solid var(--pine); border-radius:0 10px 10px 0; background:#F3F9F5; font-size:13px; line-height:1.65; color:var(--ink-2); }
+.usb-tips b { color:var(--pine-deep, #194D35); }
+.usb-pick-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:10px 14px; }
+.usb-pick-head label { display:grid; gap:4px; font-size:12.5px; color:var(--ink-3); }
+.usb-pick-head select { min-height:38px; padding:0 34px 0 12px; border:1px solid var(--line); border-radius:999px; background:#fff; font:inherit; font-size:14px; color:var(--ink); }
+.usb-pick-quick { display:flex; flex-wrap:wrap; gap:6px; }
+.usb-work-grid { max-height:190px; overflow-y:auto; padding:10px; border:1px solid var(--line); border-radius:12px; background:#FAFBF9; }
+.usb-toggles { display:flex; flex-wrap:wrap; gap:10px 20px; font-size:13.5px; color:var(--ink); }
+.usb-toggles label { display:inline-flex; align-items:center; gap:7px; cursor:pointer; }
+.usb-toggles input { accent-color:var(--pine); }
+.usb-summary { padding:10px 14px; border-radius:10px; background:var(--paper-2); font-size:13.5px; color:var(--ink-2); }
+.usb-summary b { color:var(--pine-deep, #194D35); }
+.usb-status { margin:0; padding:10px 12px; border-radius:10px; background:#EBF6EF; color:#165B37; font-size:13.5px; line-height:1.6; }
+.usb-modal-foot { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:14px 20px; border-top:1px solid var(--line); background:#FAFBF9; }
+
+/* ---- 自建校歌与社团简谱编辑器 ---- */
+.wb-song-strip { display:grid; gap:10px; }
+.wb-song-strip-group { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
+.wb-song-strip-group > span:first-child { font-size:12.5px; font-weight:600; color:var(--ink-3); min-width:74px; }
+.wb-song-strip-group > small { font-size:13px; color:var(--ink-3); }
+.wb-song-chip { display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:999px; background:#fff; overflow:hidden; }
+.wb-song-chip.is-active { border-color:var(--pine); background:#EAF5EE; }
+.wb-song-chip button { border:0; background:none; padding:5px 10px; font:600 13px/1 var(--ui, sans-serif); color:var(--ink); cursor:pointer; }
+.wb-song-chip button.is-rm { padding:5px 9px 5px 2px; color:var(--ink-3); }
+.wb-song-chip button.is-rm:hover { color:#AF4236; }
+.wb-tpl-btn { min-height:30px; padding:0 12px; border:1px dashed #B5C8BC; border-radius:999px; background:#F8FBF9; color:var(--pine-deep, #194D35); font:500 12.5px/1 var(--ui, sans-serif); cursor:pointer; }
+.wb-tpl-btn:hover { border-style:solid; border-color:var(--pine); background:#EAF5EE; }
+.wb-song-editor { display:grid; gap:14px; }
+.wb-song-meta-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px 12px; }
+.wb-song-meta-grid label, .wb-song-note-input { display:grid; gap:4px; font-size:12.5px; color:var(--ink-3); }
+.wb-song-meta-grid input, .wb-song-meta-grid select, .wb-song-note-input input { min-height:38px; padding:0 12px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink); font:inherit; font-size:14px; }
+.wb-song-boxes { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px; }
+.wb-song-boxes label { display:grid; gap:6px; font-size:13px; color:var(--ink-2); align-content:start; }
+.wb-song-label-row { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 8px; }
+.wb-song-label-row span { font-weight:600; color:var(--ink); }
+.wb-song-label-row small { font-size:12px; color:var(--ink-3); }
+.wb-symbol-bar { display:flex; flex-wrap:wrap; gap:5px; }
+.wb-symbol-bar button { height:26px; padding:0 9px; border:1px solid #C8D6CE; border-radius:999px; background:#F7FAF8; color:#194D35; font:600 12px/1 var(--ui, sans-serif); cursor:pointer; }
+.wb-symbol-bar button:hover { border-color:var(--pine); background:#EAF5EE; }
+.wb-song-boxes textarea { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid #C8D6CE; border-radius:12px; background:#FAFBF9; color:var(--ink); font:500 15px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize:vertical; }
+.wb-song-boxes textarea:focus { outline:2px solid var(--pine); border-color:transparent; background:#fff; }
+.wb-song-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.wb-song-notice { font-size:13px; color:var(--pine); }
+.wb-song-error { margin:0; padding:10px 14px; border-radius:10px; background:#FBECE9; color:#8E2F25; font-size:13.5px; }
+.wb-song-warn { margin:0 0 10px; padding:8px 12px; border-radius:10px; background:#FBF4E6; color:#8A5612; font-size:13px; }
+.wb-song-preview { padding-top:10px; border-top:1px dashed var(--line); }

@@ -432,10 +432,10 @@
 .present-media-opts label { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .present-media-empty { margin: 4px 0 0; color: #44544B; line-height: 1.6; }
 
-.present-podium { position: absolute; right: 100px; bottom: 84px; z-index: 7; width: min(370px, calc(100vw - 28px)); padding: 12px 14px 14px; border: 1px solid #CFDAD3; border-radius: 16px; background: rgba(255, 255, 255, .97); box-shadow: 0 18px 42px -18px rgba(18, 40, 28, .48); color: #1D2B24; font-size: 13px; }
-.present-podium-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.present-podium-head > div { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: #EEF3F0; }
-.present-podium-head [role="tab"] { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: #44544B; font: 600 13px/1 var(--font-ui, sans-serif); cursor: pointer; }
+.present-podium { position: absolute; right: 100px; bottom: 84px; z-index: 7; width: min(416px, calc(100vw - 24px)); padding: 12px 14px 14px; border: 1px solid #CFDAD3; border-radius: 16px; background: rgba(255, 255, 255, .97); box-shadow: 0 18px 42px -18px rgba(18, 40, 28, .48); color: #1D2B24; font-size: 13px; }
+.present-podium-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 10px; }
+.present-podium-head > div { display: inline-flex; flex-wrap: nowrap; gap: 2px; padding: 3px; border-radius: 999px; background: #EEF3F0; overflow-x: auto; max-width: calc(100% - 36px); }
+.present-podium-head [role="tab"] { height: 30px; padding: 0 9px; border: 0; border-radius: 999px; background: transparent; color: #44544B; font: 600 12.5px/1 var(--font-ui, sans-serif); white-space: nowrap; cursor: pointer; }
 .present-podium-head [role="tab"].is-active { background: #fff; color: #194D35; box-shadow: 0 2px 6px -3px rgba(24, 48, 34, .35); }
 .present-podium-head > button { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #CFDAD3; border-radius: 50%; background: #fff; color: #44544B; cursor: pointer; }
 .present-podium-head > button svg { width: 14px; height: 14px; }
@@ -480,6 +480,25 @@
 .podium-groups li button { min-width: 24px; height: 24px; padding: 0 6px; border: 1px solid #CFDAD3; border-radius: 999px; background: #fff; color: #24332B; font: 700 12px/1 var(--font-ui, sans-serif); cursor: pointer; }
 .podium-groups li button.is-plus { border-color: #1E7A4A; background: #EAF5EE; color: #165B37; }
 .podium-groups li button:disabled { opacity: .4; cursor: default; }
+
+/* 动态指挥图式 & 柯尔文手势 */
+.podium-conduct-stage { display: grid; gap: 6px; padding: 8px 10px 10px; border: 1px solid #D5E4DB; border-radius: 14px; background: #F7FAF8; }
+.podium-conduct-svg { display: block; width: 100%; max-width: 240px; height: auto; margin: 0 auto; }
+.podium-conduct-meta { text-align: center; }
+.podium-conduct-meta strong { display: block; font-size: 13.5px; color: #194D35; }
+.podium-conduct-meta small { display: block; margin-top: 2px; font-size: 11.5px; color: #54635B; line-height: 1.45; }
+.podium-curwen-hero { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 12px; border: 1.5px solid #1E7A4A; border-radius: 14px; background: #FAFBF9; }
+.podium-curwen-illus { display: grid; place-items: center; width: 88px; height: 70px; border-radius: 10px; background: #fff; border: 1px solid #E5ECE8; }
+.podium-curwen-illus svg { width: 78px; height: 62px; }
+.podium-curwen-copy strong { display: flex; align-items: baseline; gap: 8px; font-size: 20px; line-height: 1.2; }
+.podium-curwen-copy strong span { padding: 2px 8px; border-radius: 999px; background: #EEF3F0; color: #44544B; font-size: 11.5px; font-weight: 600; }
+.podium-curwen-copy p { margin: 5px 0 0; font-size: 12px; line-height: 1.5; color: #44544B; }
+.podium-curwen-ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.podium-curwen-ladder button { display: grid; place-items: center; padding: 7px 4px; border: 1.5px solid color-mix(in srgb, var(--curwen-color) 38%, #CFDAD3); border-radius: 10px; background: #fff; color: #17221C; cursor: pointer; transition: transform .1s, background .15s, color .15s; }
+.podium-curwen-ladder button b { font-size: 16px; line-height: 1.1; color: var(--curwen-color); }
+.podium-curwen-ladder button small { font-size: 11px; color: #54635B; margin-top: 1px; }
+.podium-curwen-ladder button.is-active { background: var(--curwen-color); border-color: var(--curwen-color); color: #fff; transform: translateY(-1px); }
+.podium-curwen-ladder button.is-active b, .podium-curwen-ladder button.is-active small { color: #fff; }
 
 .reflect-sync-badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; background: #E9F5EE; color: #165B37; font-size: 12.5px; font-weight: 600; }
 .reflect-board-note { display: block; margin-top: 4px; white-space: pre-wrap; color: #1D2B24; }

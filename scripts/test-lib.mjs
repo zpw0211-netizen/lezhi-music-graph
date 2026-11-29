@@ -48,6 +48,9 @@ const SOURCES = {
   classroomExport: path.join(repoRoot, "app", "lib", "lesson", "classroom-export.ts"),
   pptxExport: path.join(repoRoot, "app", "lib", "lesson", "pptx-export.ts"),
   teacherWorkbench: path.join(repoRoot, "app", "lib", "lesson", "teacher-workbench.ts"),
+  conducting: path.join(repoRoot, "app", "lib", "lesson", "conducting.ts"),
+  customSongs: path.join(repoRoot, "app", "lib", "lesson", "custom-songs.ts"),
+  usbOfflinePack: path.join(repoRoot, "app", "lib", "lesson", "usb-offline-pack.ts"),
   localMediaStore: path.join(repoRoot, "app", "lib", "lesson", "local-media-store.ts"),
   planSync: path.join(repoRoot, "app", "lib", "lesson", "plan-sync.ts"),
 };
@@ -198,6 +201,9 @@ const { transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange, bu
 const { applySlideOrder, moveSlideKey, serializeLessonPrepPack, parseLessonPrepPack } = await loaded.classroomExport;
 const { buildPptxBytes, buildPptxFromPlan } = await loaded.pptxExport;
 const { createParallelClasses, advanceClassToNextLesson, pickRandomExamWork, exportExamScoresCsv, buildExamPaperHtml } = await loaded.teacherWorkbench;
+const { CONDUCTING_PATTERNS, CURWEN_SIGNS, conductingPathD, inferConductingMeter, sampleConductingPosition } = await loaded.conducting;
+const { tokenizeCustomLyrics, parseCustomJianpu, makeCustomSongRecord, serializeCustomSong, parseCustomSongJson } = await loaded.customSongs;
+const { safeEmbedJson, buildUsbOfflineHtml, estimateUsbPackKb } = await loaded.usbOfflinePack;
 const { inferMediaRole } = await loaded.localMediaStore;
 const { buildSlideSyncFromPlan, slideStorageKey } = await loaded.planSync;
 
@@ -1221,6 +1227,88 @@ t("教师工作台：平行班批量创建、推进下一课、期末抽签避�
   });
   assert.ok(html.includes("听辨曲目"));
   assert.ok(html.includes("参考答案（教师留存）"));
+});
+
+t("动态指挥图式：四类拍号轨迹与连续相位采样准确", () => {
+  assert.equal(inferConductingMeter("3/4"), "3/4");
+  assert.equal(inferConductingMeter("2/4、4/4"), "2/4");
+  assert.equal(inferConductingMeter("6/8"), "6/8");
+  assert.equal(inferConductingMeter("散板"), "4/4");
+  for (const meter of ["2/4", "3/4", "4/4", "6/8"]) {
+    const pat = CONDUCTING_PATTERNS[meter];
+    assert.equal(pat.points.length, pat.beats);
+    assert.equal(pat.segments.length, pat.beats);
+    const d = conductingPathD(meter);
+    assert.ok(d.startsWith("M ") && d.includes(" Q "));
+    const p0 = sampleConductingPosition(meter, 0);
+    assert.equal(p0.beat, 1);
+    assert.equal(p0.strength, "强");
+    assert.equal(p0.x, pat.points[0].x);
+    assert.equal(p0.y, pat.points[0].y);
+    const pWrap = sampleConductingPosition(meter, pat.beats + 0.5);
+    assert.equal(pWrap.beat, 1);
+  }
+  assert.equal(CURWEN_SIGNS.length, 8);
+  assert.equal(CURWEN_SIGNS[0].midi, 60);
+  assert.equal(CURWEN_SIGNS[7].midi, 72);
+});
+
+t("自建校歌简谱：中文歌词自动逐字切分、简谱解析与 JSON 往返", () => {
+  assert.deepEqual(tokenizeCustomLyrics("校园晨光，照亮~梦想！la"), ["校", "园", "晨", "光", "照", "亮", "~", "梦", "想", "la"]);
+  const ok = parseCustomJianpu({
+    title: "实验小学校歌",
+    key: "1=F",
+    meter: "4/4",
+    bpm: 100,
+    notesText: "1 2 3 5 ｜ 6 5 3 — | 2/ 3/ 5 3 2 | 1 - - 0",
+    lyricsText: "朝霞洒满校园草坪歌声响亮",
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.melody.tonicMidi, 65);
+  assert.equal(ok.melody.bars.length, 4);
+  assert.equal(ok.melody.bars[0][0].lyric, "朝");
+  assert.equal(ok.melody.bars[1][2].b, 2);
+
+  const bad = parseCustomJianpu({
+    title: "错误示例",
+    key: "1=C",
+    meter: "4/4",
+    bpm: 96,
+    notesText: "1 2 X9 | 3 4",
+  });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.error.includes("X9"));
+
+  const rec = makeCustomSongRecord({ title: "校歌测试", key: "1=G", meter: "3/4", bpm: 92, notesText: "1 2 3 | 5 - -", lyricsText: "你好呀啦" });
+  const round = parseCustomSongJson(serializeCustomSong(rec));
+  assert.equal(round.title, "校歌测试");
+  assert.equal(round.key, "1=G");
+});
+
+t("U盘离线便携包：生成自包含单文件 HTML 并安全转义脚本注入", () => {
+  const escaped = safeEmbedJson({ evil: "</script><img src=x>" });
+  assert.ok(!escaped.includes("</script>"));
+  const parsed = parseCustomJianpu({
+    title: "校歌</script>",
+    key: "1=C",
+    meter: "4/4",
+    bpm: 96,
+    notesText: "1 2 3 5 | 6 5 3 -",
+    lyricsText: "校园晨光照亮梦想",
+  });
+  assert.equal(parsed.ok, true);
+  const html = buildUsbOfflineHtml({
+    editionTitle: "人音版 · 简谱",
+    generatedAt: "2026-11-29T08:00:00.000Z",
+    songs: [{ id: "s1", title: "校歌</script>", bookTitle: "自建", sourceTag: "自建校歌", melody: parsed.melody, boardNote: "1=C 4/4" }],
+    classes: [{ id: "c1", className: "七（1）班", bookKey: "g7s1", workName: "歌唱祖国", transpose: 0, note: "变声期", updatedAt: "2026-11-29T08:00:00.000Z" }],
+  });
+  assert.ok(html.startsWith("<!doctype html>"));
+  assert.ok(html.includes("芽谱AI · U盘离线讲谱包"));
+  assert.ok(html.includes("视唱") && html.includes("背唱") && html.includes("指挥图式") && html.includes("随机点名"));
+  const dataMatch = html.match(/<script id="yapu-pack-data" type="application\/json">([\s\S]*?)<\/script>/);
+  assert.ok(dataMatch && !dataMatch[1].includes("</script>"));
+  assert.ok(estimateUsbPackKb(html) >= 8);
 });
 
 // ---- 变异检查（父进程）：仅完整测试运行中预期用例失败才算捕获 ----

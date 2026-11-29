@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getPianoAudioContext, loadPianoSampler, playPianoSample, type PianoSampler } from "../../lib/lesson/piano-sampler";
 import { pickNextStudent } from "../../lib/lesson/classroom-helpers";
 import type { MediaRole } from "../../lib/lesson/local-media-store";
+import { ConductingCurwenTab } from "./ConductingCurwenTab";
 import { WorkbenchIcon } from "../WorkbenchIcon";
 
 export type PenKind = "red" | "blue" | "highlight" | "eraser";
@@ -295,17 +296,21 @@ function playChime(freqs: number[]) {
   } catch { /* ignore */ }
 }
 
-/** 讲台迷你工具箱：节拍器 / 定音小琴键 / 随手倒计时 / 点名与小组加星 PK。 */
+/** 讲台迷你工具箱：节拍器 / 定音小琴键 / 动态指挥图式与柯尔文手势 / 随手倒计时 / 点名与小组加星 PK。 */
 export function PodiumToolkit({
+  defaultMeter,
+  defaultBpm,
   groupScores = [0, 0, 0, 0],
   onGroupScoresChange,
   onClose,
 }: {
+  defaultMeter?: string;
+  defaultBpm?: number;
   groupScores?: number[];
   onGroupScoresChange?: (next: number[]) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<"metro" | "pitch" | "timer" | "roll">("metro");
+  const [tab, setTab] = useState<"metro" | "pitch" | "conduct" | "timer" | "roll">("metro");
 
   // 随机点名 / 抽组与小组加星 PK
   const [rollMode, setRollMode] = useState<"student" | "group">("student");
@@ -437,6 +442,7 @@ export function PodiumToolkit({
         <div role="tablist" aria-label="讲台工具切换">
           <button type="button" role="tab" aria-selected={tab === "metro"} className={tab === "metro" ? "is-active" : ""} onClick={() => setTab("metro")}>节拍器</button>
           <button type="button" role="tab" aria-selected={tab === "pitch"} className={tab === "pitch" ? "is-active" : ""} onClick={() => setTab("pitch")}>定音键</button>
+          <button type="button" role="tab" aria-selected={tab === "conduct"} className={tab === "conduct" ? "is-active" : ""} onClick={() => setTab("conduct")}>指挥手势</button>
           <button type="button" role="tab" aria-selected={tab === "timer"} className={tab === "timer" ? "is-active" : ""} onClick={() => setTab("timer")}>倒计时</button>
           <button type="button" role="tab" aria-selected={tab === "roll"} className={tab === "roll" ? "is-active" : ""} onClick={() => setTab("roll")}>点名</button>
         </div>
@@ -478,6 +484,8 @@ export function PodiumToolkit({
           </div>
         </div>
       )}
+
+      {tab === "conduct" && <ConductingCurwenTab defaultMeter={defaultMeter} defaultBpm={defaultBpm} />}
 
       {tab === "timer" && (
         <div className="present-podium-body">

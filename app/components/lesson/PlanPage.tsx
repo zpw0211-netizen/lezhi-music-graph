@@ -13,7 +13,9 @@ import { bareWorkName, type BookDirectory, type CanonicalGraph, type Entity } fr
 import { STANDARD } from "../../lib/lesson/curriculum";
 import { MelodySet } from "./MelodyPlayer";
 import { ClassProgressPanel } from "./ClassProgressPanel";
+import { CustomSongPanel } from "./CustomSongPanel";
 import { ExamHallPanel } from "./ExamHallPanel";
+import { UsbPackDialog } from "./UsbPackDialog";
 import { WorkbenchIcon } from "../WorkbenchIcon";
 
 type Relation = { id: string; subject: string; predicate: string; label?: string; objectId?: string | null; literal?: string | null; provenance?: boolean; extended?: boolean; bookKeys?: string[] };
@@ -67,7 +69,8 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
   const lessons = lessonsOf(bookKey);
   const work: Entity | undefined = lessons.find((entity) => bareWorkName(entity.name) === routeWork);
 
-  const [workbenchTab, setWorkbenchTab] = useState<"plan" | "classes" | "exam">("plan");
+  const [workbenchTab, setWorkbenchTab] = useState<"plan" | "classes" | "exam" | "custom">("plan");
+  const [usbDialogOpen, setUsbDialogOpen] = useState(false);
   const [request, setRequest] = useState("");
   const [message, setMessage] = useState("");
   // 一句话里读出的要求；换一次要求就重新挂载教案（token 变化），新课的数据就位后立即生成。
@@ -115,10 +118,10 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
   const [carry, setCarry] = useState("");
   const exportBackup = () => {
     const backup = collectBackup();
-    if (!backup) { setCarry("这台电脑上还没有保存过教案或课件修改。"); return; }
+    if (!backup) { setCarry("这台电脑上还没有保存过教案、课件、班级进度、考核或自建校歌。"); return; }
     const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     saveFile(backup.blob, `芽谱备课-${day}.json`);
-    setCarry(`已导出 ${backup.plans} 份教案、${backup.decks} 课的课件修改。把这个文件拷到 U 盘或发到教室电脑，在那边点“导入备课文件”。`);
+    setCarry(`已导出共 ${backup.total} 项记录（含 ${backup.plans} 份教案、${backup.decks} 课课件修改及班级/考核/自建校歌）。拷到 U 盘即可在还原卡电脑一键恢复。`);
   };
   const importBackup = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -129,7 +132,7 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
     if ("error" in result) { setCarry(result.error); return; }
     if (result.conflicts && !window.confirm(`这台电脑上有 ${result.conflicts} 项同一课的内容和文件里的不一样，导入后会换成文件里的版本。继续导入吗？`)) { setCarry("已取消导入，这台电脑上的内容没有变。"); return; }
     if (!applyBackup(result.items)) { setCarry("浏览器不允许保存（可能是无痕窗口），没有导入成功。"); return; }
-    setCarry(`已导入 ${result.plans} 份教案、${result.decks} 课的课件修改。`);
+    setCarry(`已恢复共 ${result.total} 项数据（含 ${result.plans} 份教案、${result.decks} 课课件修改及班级/考核/校歌）。`);
     setAsked((current) => ({ token: current.token + 1, options: null }));
   };
 
@@ -144,9 +147,10 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
 
     <div className="plan-subtabs" role="tablist" aria-label="教师工作台切换">
       {([
-        ["plan", "单课备课", "生成详案 · 导 Word/PPTX"],
+        ["plan", "单课备课", "详案 · 导 Word/PPTX"],
         ["classes", "班级与进度", "一师多班进度本"],
-        ["exam", "考核与抽签", "期末抽签考场 · A4 测验卷"],
+        ["exam", "考核与抽签", "抽签考场 · 测验卷"],
+        ["custom", "自建校歌", "校歌/社团简谱 · 讲谱"],
       ] as const).map(([key, label, sub]) => (
         <button
           key={key}
@@ -163,11 +167,12 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
     </div>
 
     <div className="plan-carry">
-      <span>换一台电脑上课？</span>
-      <button type="button" className="plan-link" onClick={exportBackup}>导出全部备课与班级文件</button>
-      <button type="button" className="plan-link" onClick={() => fileRef.current?.click()}>导入备课文件</button>
+      <span>断网教室 / 还原卡电脑？</span>
+      <button type="button" className="plan-link is-usb" onClick={() => setUsbDialogOpen(true)}>制作 U 盘离线便携包</button>
+      <button type="button" className="plan-link" onClick={exportBackup}>导出数据快照</button>
+      <button type="button" className="plan-link" onClick={() => fileRef.current?.click()}>从快照恢复</button>
       <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={importBackup} />
-      <small>教案、课件修改、平行班进度与考核成绩只存在本机浏览器里，导出成文件即可带去教室电脑。</small>
+      <small>可生成断网双击即用的单文件 .html 讲谱包，或用 .json 快照在冰点还原卡电脑一键恢复全部工作台数据。</small>
       {carry && <p className="plan-message" role="status">{carry}</p>}
     </div>
 
@@ -231,6 +236,18 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
         books={books}
         defaultBookKey={bookKey}
         lessonsOf={lessonsOf}
+      />
+    )}
+
+    {workbenchTab === "custom" && <CustomSongPanel />}
+
+    {usbDialogOpen && (
+      <UsbPackDialog
+        books={books}
+        defaultBookKey={bookKey}
+        currentWorkName={work ? bareWorkName(work.name) : undefined}
+        lessonsOf={lessonsOf}
+        onClose={() => setUsbDialogOpen(false)}
       />
     )}
   </section>;

@@ -1181,7 +1181,7 @@ export function ReflectivePresent({
         onClose={() => setMediaOpen(false)}
       />
     )}
-    {podiumOpen && <PodiumToolkit groupScores={groupScores} onGroupScoresChange={setGroupScores} onClose={() => setPodiumOpen(false)} />}
+    {podiumOpen && <PodiumToolkit defaultMeter={melody?.[0]?.meter} defaultBpm={melody?.[0]?.bpm} groupScores={groupScores} onGroupScoresChange={setGroupScores} onClose={() => setPodiumOpen(false)} />}
     {homeworkQr && (
       <QrCard
         title={`${work} · 学生回家练唱码`}
@@ -1203,7 +1203,7 @@ export function ReflectivePresent({
         <button type="button" aria-pressed={teleprompterOpen} title="打开教师提词卡与大屏大字开关" onClick={() => setTeleprompterOpen((on) => !on)}>提词</button>
         <button type="button" aria-pressed={annotating} title="在乐谱或课件上直接画线圈重点" onClick={() => setAnnotating((on) => !on)}>画笔</button>
         <button type="button" aria-pressed={mediaOpen} title="挂载本机原曲 MP3/伴奏/视频（本机持久化绑定本课）" onClick={() => setMediaOpen((on) => !on)}>{localMedia.length ? `音视频(${localMedia.length})` : "音视频"}</button>
-        <button type="button" aria-pressed={podiumOpen} title="讲台工具：节拍器、定音琴键、倒计时" onClick={() => setPodiumOpen((on) => !on)}>讲台</button>
+        <button type="button" aria-pressed={podiumOpen} title="讲台工具：节拍器、定音琴键、动态指挥与柯尔文手势、倒计时、点名" onClick={() => setPodiumOpen((on) => !on)}>讲台</button>
         <button type="button" aria-pressed={blackout} title="黑屏纯听（快捷键 B），用于闭眼聆听，不中断播放" onClick={() => setBlackout((on) => !on)}>黑屏</button>
         <button type="button" aria-pressed={preparing} onClick={togglePreparing}>{preparing ? "完成备课" : "备课"}</button>
         {canFullscreen && <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? "退出全屏" : "进入全屏"}>{isFullscreen ? "取消全屏" : "全屏"}</button>}

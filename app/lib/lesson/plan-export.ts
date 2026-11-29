@@ -154,14 +154,13 @@ export function saveFile(blob: Blob, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-// —— 备课文件：本机保存的教案和课件修改，整包带走 ——
-// 教案（yapu-plan:）、上课模式里的改写与隐藏页（yapu-reflective:）、课堂模式（yapu-lesson-model）。
-const BACKUP_KEYS = /^(yapu-plan:|yapu-reflective:|yapu-lesson-model$|yapu-classes:|yapu-exam:)/;
+// —— 备课文件：本机保存的教案、课件修改、班级进度、考核记录与自建校歌，整包带走 ——
+const BACKUP_KEYS = /^(yapu-plan:|yapu-reflective:|yapu-lesson-model$|yapu-classes:|yapu-exam:|yapu-custom-songs:)/;
 const BACKUP_MARK = "yapu-lesson-backup";
 type Backup = { app: typeof BACKUP_MARK; version: 1; exportedAt: string; items: Record<string, string> };
 
-/** 收集本机的全部备课；没有内容时返回 null。 */
-export function collectBackup(): { blob: Blob; plans: number; decks: number } | null {
+/** 收集本机的全部备课与教师工作台数据；没有内容时返回 null。 */
+export function collectBackup(): { blob: Blob; plans: number; decks: number; total: number } | null {
   const items: Record<string, string> = {};
   try {
     for (let i = 0; i < window.localStorage.length; i += 1) {
@@ -174,13 +173,14 @@ export function collectBackup(): { blob: Blob; plans: number; decks: number } | 
   const keys = Object.keys(items);
   const plans = keys.filter((key) => key.startsWith("yapu-plan:")).length;
   const decks = keys.filter((key) => key.startsWith("yapu-reflective:")).length;
-  if (!plans && !decks) return null;
+  const meaningful = keys.filter((key) => key !== "yapu-lesson-model").length;
+  if (!meaningful) return null;
   const backup: Backup = { app: BACKUP_MARK, version: 1, exportedAt: new Date().toISOString(), items };
-  return { blob: new Blob([JSON.stringify(backup)], { type: "application/json" }), plans, decks };
+  return { blob: new Blob([JSON.stringify(backup)], { type: "application/json" }), plans, decks, total: meaningful };
 }
 
-/** 读备课文件：只认芽谱自己导出的格式，只取备课相关的条目。 */
-export function readBackup(text: string): { items: Record<string, string>; plans: number; decks: number; conflicts: number } | { error: string } {
+/** 读备课文件：只认芽谱自己导出的格式，只取备课与工作台相关的条目。 */
+export function readBackup(text: string): { items: Record<string, string>; plans: number; decks: number; total: number; conflicts: number } | { error: string } {
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { return { error: "这不是芽谱导出的备课文件。" }; }
   const backup = parsed as Partial<Backup> | null;
@@ -194,7 +194,8 @@ export function readBackup(text: string): { items: Record<string, string>; plans
   const keys = Object.keys(items);
   const plans = keys.filter((key) => key.startsWith("yapu-plan:")).length;
   const decks = keys.filter((key) => key.startsWith("yapu-reflective:")).length;
-  if (!plans && !decks) return { error: "文件里没有教案或课件修改。" };
+  const meaningful = keys.filter((key) => key !== "yapu-lesson-model").length;
+  if (!meaningful) return { error: "文件里没有可导入的教案、班级进度、考核或自建校歌记录。" };
   let conflicts = 0;
   try {
     for (const key of keys) {
@@ -203,7 +204,7 @@ export function readBackup(text: string): { items: Record<string, string>; plans
       if (current !== null && current !== items[key]) conflicts += 1;
     }
   } catch { /* 读不到本机内容时按没有冲突处理 */ }
-  return { items, plans, decks, conflicts };
+  return { items, plans, decks, total: meaningful, conflicts };
 }
 
 /** 把备课文件写进本机；写不进去（私密窗口、空间满）时返回 false。 */
