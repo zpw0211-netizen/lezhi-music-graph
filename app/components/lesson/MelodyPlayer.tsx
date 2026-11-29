@@ -15,7 +15,7 @@ import { findVocal, vocalCredit, type Vocal } from "../../lib/lesson/vocal";
 import { loadPercussionStrokes, percussionKind, playPercussion } from "../../lib/lesson/percussion";
 import { sharedAssetUrl } from "../../lib/app/assets";
 import { ACC_STYLES, accompaniment, type AccStyle } from "../../lib/lesson/accompany";
-import { barBeatSpans, buildMelodySections, countInBeatsOf, normalizeLoopRange, transposedKeyLabel, VOCAL_RATES, type VocalRate } from "../../lib/lesson/classroom-helpers";
+import { barBeatSpans, buildMelodySections, countInBeatsOf, maskLyricForRecite, normalizeLoopRange, transposedKeyLabel, VOCAL_RATES, type VocalRate } from "../../lib/lesson/classroom-helpers";
 
 type Line = { label: string; bars: MelodyNote[][] };
 type BeamRun = { start: number; end: number; level: number };
@@ -175,7 +175,9 @@ const VISUALLY_HIDDEN = {
 /** Excerpts of one work: tabs when there are several themes, one player each. */
 type ScoreNotation = "jianpu" | "staff";
 
-export function MelodySet({ melodies, large, notationStyle = "jianpu", highlightedBars }: { melodies: Melody[]; large?: boolean; notationStyle?: ScoreNotation; highlightedBars?: number[] }) {
+export type LyricDisplayMode = "show" | "hide" | "recite";
+
+export function MelodySet({ melodies, large, notationStyle = "jianpu", highlightedBars, defaultLyricMode }: { melodies: Melody[]; large?: boolean; notationStyle?: ScoreNotation; highlightedBars?: number[]; defaultLyricMode?: LyricDisplayMode }) {
   const [index, setIndex] = useState(0);
   const melody = melodies[Math.min(index, melodies.length - 1)];
   return <div className="melody-set">
@@ -183,7 +185,7 @@ export function MelodySet({ melodies, large, notationStyle = "jianpu", highlight
       <SlidingIndicator activeKey={index} />
       {melodies.map((item, k) => <button key={k} type="button" role="tab" aria-selected={k === index} className={k === index ? "active" : ""} onClick={() => setIndex(k)}>{item.title ?? `片段 ${k + 1}`}</button>)}
     </div>}
-    <MelodyPlayer key={index} melody={melody} large={large} notationStyle={notationStyle} highlightedBars={index === 0 ? highlightedBars : undefined} />
+    <MelodyPlayer key={index} melody={melody} large={large} notationStyle={notationStyle} highlightedBars={index === 0 ? highlightedBars : undefined} defaultLyricMode={defaultLyricMode} />
   </div>;
 }
 
@@ -200,7 +202,7 @@ function colorChain(ctx: AudioContext, color: PartColor, destination: AudioNode)
 /** When playback starts: the audio clock, the time beat 0 sounds and the length of a beat (合唱训练 times the singer against it). */
 export type PlaybackClock = { ctx: AudioContext; start: number; secondsPerBeat: number };
 
-export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundingNotes, partLevels, onPlayback, preferVocal, partColors, highlightedBars }: {
+export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundingNotes, partLevels, onPlayback, preferVocal, partColors, highlightedBars, defaultLyricMode = "show" }: {
   melody: Melody; large?: boolean; notationStyle?: ScoreNotation; onSoundingNotes?: (notes: number[], playing: boolean) => void;
   /** Volume of each part, 0–1, changeable while playing (合唱训练). Replaces the part checkboxes. */
   partLevels?: number[];
@@ -212,6 +214,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   partColors?: Array<PartColor | undefined>;
   /** 知识点在当前谱面出现的小节号（从 0 开始），用于在讲谱时醒目标出。 */
   highlightedBars?: number[];
+  /** 歌词显示方式：词谱同显 / 隐藏歌词练视唱 / 挖空歌词练背唱。 */
+  defaultLyricMode?: LyricDisplayMode;
 }) {
   const soundingCallback = useRef(onSoundingNotes);
   useEffect(() => { soundingCallback.current = onSoundingNotes; }, [onSoundingNotes]);
@@ -276,6 +280,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   const [loopActive, setLoopActive] = useState(false);
   const [loopPick, setLoopPick] = useState<"start" | "end">("start");
   const [focusLoop, setFocusLoop] = useState(false);
+  const [lyricMode, setLyricMode] = useState<LyricDisplayMode>(defaultLyricMode);
+  const hasLyrics = useMemo(() => lines.some((line) => line.bars.some((bar) => bar.some((note) => Boolean(note.lyric?.trim())))), [lines]);
   const highlightedBarSet = useMemo(() => new Set(highlightedBars ?? []), [highlightedBars]);
   const pitchShift = singing ? 0 : transpose;
   // 人声支持 0.75× / 0.85× / 原速不变调带唱；乐器走自由速度滑块。
@@ -991,15 +997,16 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       {Array.from({ length: dashes }, (_, k) => <span key={k} className="melody-dash" style={{ left: `calc(${((k + 1) / (dashes + 1)) * 100}% + ${hasAccidental ? 0.52 : 0.32}em)` }}>–</span>)}
     </span>;
   };
-  const renderNoteLyric = (note: MelodyNote, active: boolean, key: number | string) => {
+  const renderNoteLyric = (note: MelodyNote, active: boolean, key: number | string, keepHint = false) => {
     const hasAccidental = note.a != null;
-    return <span key={key} aria-hidden="true" className={`melody-lyric-cell ${active ? "is-active" : ""} ${hasAccidental ? "has-accidental" : ""}`}><span className="melody-lyric">{note.lyric || " "}</span></span>;
+    const shownLyric = lyricMode === "hide" ? "\u00A0" : lyricMode === "recite" ? maskLyricForRecite(note.lyric, keepHint) : (note.lyric || "\u00A0");
+    return <span key={key} aria-hidden="true" className={`melody-lyric-cell ${active ? "is-active" : ""} ${hasAccidental ? "has-accidental" : ""}${lyricMode === "hide" ? " is-lyric-hidden" : ""}`}><span className="melody-lyric">{shownLyric}</span></span>;
   };
   // Every note or beam group takes room in proportion to its beats, so parallel voices line up.
-  const renderNote = (note: MelodyNote, key: number, active: boolean, arcId?: string) =>
+  const renderNote = (note: MelodyNote, key: number, active: boolean, arcId?: string, keepHint = false) =>
     <span key={key} aria-hidden="true" className={`melody-note ${active ? "is-active" : ""} ${note.tie ? "is-tie" : ""}`} style={{ flex: `${note.b} 1 0%`, minWidth: `${(note.a != null ? 1.5 : 1.1) + notation(note).dashes * 1.1}em` }}>
       {renderNoteHead(note, `head-${key}`, active, undefined, arcId)}
-      {renderNoteLyric(note, active, `lyric-${key}`)}
+      {renderNoteLyric(note, active, `lyric-${key}`, keepHint)}
     </span>;
 
   const onBarClick = (barIndex: number) => {
@@ -1065,6 +1072,11 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       </span>}
       {!rhythmOnly && <span className="melody-view" role="radiogroup" aria-label="显示方式">
         {([["score", "谱子"], ["line", "旋律线"]] as const).map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={view === value} className={view === value ? "is-active" : ""} onClick={() => setView(value)}>{label}</button>)}
+      </span>}
+      {hasLyrics && view === "score" && notationStyle !== "staff" && <span className="melody-view melody-lyric-mode" role="radiogroup" aria-label="歌词显示（视唱与背唱）">
+        {([["show", "词谱"], ["hide", "视唱"], ["recite", "背唱"]] as const).map(([value, label]) => (
+          <button key={value} type="button" role="radio" aria-checked={lyricMode === value} className={lyricMode === value ? "is-active" : ""} title={value === "show" ? "正常显示音符与歌词" : value === "hide" ? "隐藏全部歌词，专注练简谱视唱" : "每小节仅留首字提示，其余挖空练背唱"} onClick={() => setLyricMode(value)}>{label}</button>
+        ))}
       </span>}
       {singing ? <span className="melody-vocal-rate" role="radiogroup" aria-label="人声带唱速度">
         <span>速度</span>
@@ -1175,6 +1187,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
           const runsByLevel = beamRuns[voice]?.[barIndex] ?? new Map<number, Map<number, BeamRun>>();
           const rendered: ReturnType<typeof renderNote>[] = [];
 
+          const firstLyricIdx = notes.findIndex((n) => Boolean(n.lyric?.trim()));
+
           function renderBeamGroup(start: number, end: number): ReturnType<typeof renderNote> {
             const groupNotes = notes.slice(start, end + 1);
             const containedRuns = [...runsByLevel.entries()].flatMap(([level, levelRuns]) =>
@@ -1190,7 +1204,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
                 }));
                 return renderNoteHead(note, `head-${index}`, active, noteBeams, `${voice}:${offsets[voice][barIndex] + index}`);
               })}
-              {groupNotes.map((note, offset) => renderNoteLyric(note, offsets[voice][barIndex] + start + offset === current[voice], `lyric-${start + offset}`))}
+              {groupNotes.map((note, offset) => renderNoteLyric(note, offsets[voice][barIndex] + start + offset === current[voice], `lyric-${start + offset}`, start + offset === firstLyricIdx))}
             </span>;
           }
 
@@ -1201,7 +1215,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
               noteIndex = run.end + 1;
             } else {
               const note = notes[noteIndex];
-              rendered.push(renderNote(note, noteIndex, offsets[voice][barIndex] + noteIndex === current[voice], `${voice}:${offsets[voice][barIndex] + noteIndex}`));
+              rendered.push(renderNote(note, noteIndex, offsets[voice][barIndex] + noteIndex === current[voice], `${voice}:${offsets[voice][barIndex] + noteIndex}`, noteIndex === firstLyricIdx));
               noteIndex += 1;
             }
           }

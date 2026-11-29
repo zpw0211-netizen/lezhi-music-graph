@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getPianoAudioContext, loadPianoSampler, playPianoSample, type PianoSampler } from "../../lib/lesson/piano-sampler";
+import { pickNextStudent } from "../../lib/lesson/classroom-helpers";
 import type { MediaRole } from "../../lib/lesson/local-media-store";
 import { WorkbenchIcon } from "../WorkbenchIcon";
 
@@ -274,9 +275,55 @@ const METERS: Array<{ label: string; beats: number }> = [
   { label: "6/8", beats: 6 },
 ];
 
-/** 讲台迷你工具箱：节拍器 / 定音小琴键 / 随手倒计时。 */
-export function PodiumToolkit({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<"metro" | "pitch" | "timer">("metro");
+function playChime(freqs: number[]) {
+  try {
+    const ctx = getPianoAudioContext();
+    void ctx.resume();
+    freqs.forEach((freq, idx) => {
+      const at = ctx.currentTime + 0.015 + idx * 0.09;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.linearRampToValueAtTime(0.18, at + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.28);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.32);
+    });
+  } catch { /* ignore */ }
+}
+
+/** 讲台迷你工具箱：节拍器 / 定音小琴键 / 随手倒计时 / 点名与小组加星 PK。 */
+export function PodiumToolkit({
+  groupScores = [0, 0, 0, 0],
+  onGroupScoresChange,
+  onClose,
+}: {
+  groupScores?: number[];
+  onGroupScoresChange?: (next: number[]) => void;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<"metro" | "pitch" | "timer" | "roll">("metro");
+
+  // 随机点名 / 抽组与小组加星 PK
+  const [rollMode, setRollMode] = useState<"student" | "group">("student");
+  const [classSize, setClassSize] = useState(45);
+  const [pickedHistory, setPickedHistory] = useState<number[]>([]);
+  const [pickedNow, setPickedNow] = useState<string>("");
+  const doRollCall = () => {
+    const total = rollMode === "group" ? Math.max(2, groupScores.length) : classSize;
+    const { picked, reset } = pickNextStudent(total, pickedHistory);
+    setPickedHistory(reset ? [picked] : [...pickedHistory, picked]);
+    setPickedNow(rollMode === "group" ? `第 ${picked} 组` : `${picked} 号同学`);
+    playChime([523.25, 659.25, 783.99]);
+  };
+  const bumpGroup = (idx: number, delta: -1 | 1) => {
+    const next = groupScores.map((val, k) => (k === idx ? Math.max(0, val + delta) : val));
+    onGroupScoresChange?.(next);
+    if (delta > 0) playChime([659.25, 987.77]);
+  };
 
   // 节拍器
   const [bpm, setBpm] = useState(96);
@@ -391,6 +438,7 @@ export function PodiumToolkit({ onClose }: { onClose: () => void }) {
           <button type="button" role="tab" aria-selected={tab === "metro"} className={tab === "metro" ? "is-active" : ""} onClick={() => setTab("metro")}>节拍器</button>
           <button type="button" role="tab" aria-selected={tab === "pitch"} className={tab === "pitch" ? "is-active" : ""} onClick={() => setTab("pitch")}>定音键</button>
           <button type="button" role="tab" aria-selected={tab === "timer"} className={tab === "timer" ? "is-active" : ""} onClick={() => setTab("timer")}>倒计时</button>
+          <button type="button" role="tab" aria-selected={tab === "roll"} className={tab === "roll" ? "is-active" : ""} onClick={() => setTab("roll")}>点名</button>
         </div>
         <button type="button" aria-label="关闭讲台工具" onClick={onClose}><WorkbenchIcon name="close" /></button>
       </header>
@@ -444,6 +492,47 @@ export function PodiumToolkit({ onClose }: { onClose: () => void }) {
               {timerOn ? "暂停" : left === 0 ? "重新开始" : "开始倒计时"}
             </button>
             <button type="button" onClick={() => { setTimerOn(false); setLeft(preset); }}>重置</button>
+          </div>
+        </div>
+      )}
+
+      {tab === "roll" && (
+        <div className="present-podium-body">
+          <div className="podium-row">
+            <button type="button" className={rollMode === "student" ? "is-active" : ""} onClick={() => { setRollMode("student"); setPickedHistory([]); setPickedNow(""); }}>抽学号</button>
+            <button type="button" className={rollMode === "group" ? "is-active" : ""} onClick={() => { setRollMode("group"); setPickedHistory([]); setPickedNow(""); }}>抽小组</button>
+            {rollMode === "student" && (
+              <label className="podium-size-input">
+                人数
+                <input type="number" min={10} max={80} value={classSize} onChange={(event) => { setClassSize(Math.max(10, Math.min(80, Number(event.target.value) || 45))); setPickedHistory([]); }} />
+              </label>
+            )}
+          </div>
+          <div className="podium-roll-result" aria-live="polite">
+            <strong>{pickedNow || "点下方按钮随机抽选"}</strong>
+            {pickedHistory.length > 0 && <small>本轮已抽 {pickedHistory.length} 次（自动去重）</small>}
+          </div>
+          <div className="podium-row">
+            <button type="button" className="podium-primary" onClick={doRollCall}>{rollMode === "group" ? "随机抽一组" : "随机点名"}</button>
+            {pickedHistory.length > 0 && <button type="button" onClick={() => { setPickedHistory([]); setPickedNow(""); }}>重置</button>}
+          </div>
+          <div className="podium-groups" aria-label="小组课堂加星 PK">
+            <div className="podium-groups-head">
+              <b>小组加星 PK</b>
+              <small>同步写入课堂记录图</small>
+            </div>
+            <ul>
+              {groupScores.map((score, idx) => (
+                <li key={idx}>
+                  <span>第 {idx + 1} 组</span>
+                  <b>★ {score}</b>
+                  <div>
+                    <button type="button" aria-label={`第 ${idx + 1} 组减一星`} disabled={score <= 0} onClick={() => bumpGroup(idx, -1)}>−</button>
+                    <button type="button" className="is-plus" aria-label={`第 ${idx + 1} 组加一星`} onClick={() => bumpGroup(idx, 1)}>+1</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}

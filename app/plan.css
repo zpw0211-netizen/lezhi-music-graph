@@ -201,3 +201,80 @@
 .plan-v2 .plan-hero > .plan-lead { max-width:34em; }
 .plan-v2 .plan-pick .plan-options #plan-work { max-width:none; }
 @media (min-width: 1101px) and (max-height: 800px) { .plan-outline { display:none; } }
+
+/* ---- 智能备课二级教师工作台：单课备课 / 班级与进度 / 考核与抽签 ---- */
+.plan-subtabs { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
+.plan-subtabs button { display:inline-flex; align-items:baseline; gap:8px; min-height:44px; padding:8px 20px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink-2); font:inherit; cursor:pointer; transition:border-color .18s, background .18s, color .18s, box-shadow .18s; }
+.plan-subtabs button strong { font-size:15px; font-weight:650; }
+.plan-subtabs button small { font-size:12px; color:var(--ink-3); }
+.plan-subtabs button:hover { border-color:var(--pine); color:var(--pine); }
+.plan-subtabs button.is-active { border-color:var(--pine); background:var(--pine); color:#fff; box-shadow:0 8px 18px -10px rgb(25 77 53 / 70%); }
+.plan-subtabs button.is-active small { color:rgba(255,255,255,.82); }
+
+.workbench-panel { display:grid; gap:20px; margin-top:20px; }
+.wb-setup-card, .wb-exam-stage { padding:20px 22px; border:1px solid var(--line); border-radius:18px; background:var(--sheet); box-shadow:0 16px 36px -30px rgb(25 54 39 / 45%); }
+.wb-setup-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; margin-bottom:14px; }
+.wb-setup-head h2, .wb-exam-head h2 { margin:0; font-family:var(--font-display); font-size:20px; font-weight:600; color:var(--ink); }
+.wb-setup-head p { margin:4px 0 0; font-size:13.5px; color:var(--ink-3); width:100%; }
+.wb-setup-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.wb-setup-actions select { min-height:36px; padding:0 34px 0 12px; border:1px solid var(--line); border-radius:999px; background:#fff; font:inherit; font-size:13.5px; color:var(--ink); }
+.wb-setup-row { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px 14px; }
+.wb-setup-row.is-compact { margin-top:12px; padding-top:12px; border-top:1px dashed var(--line); }
+.wb-setup-row label { display:grid; gap:4px; font-size:12.5px; color:var(--ink-3); }
+.wb-setup-row input, .wb-setup-row select { min-height:40px; padding:0 12px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink); font:inherit; font-size:14px; }
+.wb-setup-row.is-compact input { flex:1 1 240px; }
+.wb-outline-btn { min-height:36px; padding:0 14px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink-2); font:600 13px/1 var(--ui, sans-serif); cursor:pointer; white-space:nowrap; }
+.wb-outline-btn:hover { border-color:var(--pine); color:var(--pine); }
+.wb-outline-btn.is-accent { border-color:var(--pine); background:color-mix(in srgb, var(--pine) 9%, #fff); color:var(--pine-deep, #194D35); }
+.wb-outline-btn.is-accent:hover { background:var(--pine); color:#fff; }
+
+.wb-class-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:16px; }
+.wb-class-card { display:grid; gap:12px; padding:16px 18px; border:1px solid var(--line); border-radius:16px; background:var(--sheet); }
+.wb-class-card header { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+.wb-class-card h3 { margin:0; font-family:var(--font-display); font-size:19px; color:var(--ink); }
+.wb-class-card header small { color:var(--pine); font-size:12px; font-weight:600; }
+.wb-rm { width:26px; height:26px; border:0; border-radius:50%; background:transparent; color:var(--ink-3); font-size:18px; line-height:1; cursor:pointer; }
+.wb-rm:hover { background:#FBE9E7; color:#AF4236; }
+.wb-class-fields { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 10px; }
+.wb-class-fields label { display:grid; gap:3px; font-size:12px; color:var(--ink-3); }
+.wb-class-fields label.is-full { grid-column:1 / -1; }
+.wb-class-fields select, .wb-class-fields input { min-height:34px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); font:inherit; font-size:13.5px; }
+.wb-class-actions { display:flex; flex-wrap:wrap; gap:8px; padding-top:6px; border-top:1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.wb-class-actions button { flex:1 1 auto; min-height:34px; padding:0 10px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink-2); font:600 13px/1 var(--ui, sans-serif); cursor:pointer; white-space:nowrap; }
+.wb-class-actions button:hover:not(:disabled) { border-color:var(--pine); color:var(--pine); }
+.wb-class-actions button.is-primary { border-color:var(--pine); background:var(--pine); color:#fff; }
+.wb-class-actions button:disabled { opacity:.45; cursor:default; }
+
+.wb-work-chips { display:flex; flex-wrap:wrap; gap:8px; }
+.wb-work-chips button { min-height:34px; padding:0 13px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink-2); font:500 13.5px/1 var(--ui, sans-serif); cursor:pointer; transition:border-color .15s, background .15s; }
+.wb-work-chips button.is-active { border-color:var(--pine); background:color-mix(in srgb, var(--pine) 12%, #fff); color:var(--pine-deep, #194D35); font-weight:650; }
+.wb-exam-head { display:grid; gap:12px; margin-bottom:16px; }
+.wb-exam-inputs { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 12px; }
+.wb-exam-inputs label { display:grid; gap:4px; font-size:12.5px; color:var(--ink-3); }
+.wb-exam-inputs input { min-height:38px; padding:0 12px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink); font:inherit; font-size:14px; }
+.wb-exam-inputs input[type="number"] { width:84px; text-align:center; }
+.wb-exam-drawn { display:grid; gap:16px; }
+.wb-exam-banner { padding:16px 20px; border-radius:14px; background:linear-gradient(120deg, #EAF5EE 0%, #FAF7EE 100%); border:1px solid #C8DED0; text-align:center; }
+.wb-exam-banner span { display:block; font-size:12.5px; color:var(--pine); letter-spacing:.14em; font-weight:600; }
+.wb-exam-banner strong { display:block; margin:6px 0 4px; font-family:var(--kai); font-size:clamp(30px, 4vw, 44px); font-weight:400; color:var(--ink); }
+.wb-exam-banner small { color:var(--ink-3); font-size:13px; }
+.wb-exam-grade-bar { display:grid; gap:10px; padding-top:12px; border-top:1px dashed var(--line); }
+.wb-exam-grade-bar input { width:100%; box-sizing:border-box; min-height:40px; padding:0 14px; border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--ink); font:inherit; font-size:14px; }
+.wb-grade-btns { display:flex; flex-wrap:wrap; gap:8px; }
+.wb-grade-btn { flex:1 1 110px; min-height:42px; padding:0 14px; border:1.5px solid var(--line); border-radius:999px; background:#fff; font:650 14px/1 var(--ui, sans-serif); cursor:pointer; }
+.wb-grade-btn.is-优秀 { border-color:#1E7A4A; background:#EAF5EE; color:#165B37; }
+.wb-grade-btn.is-良好 { border-color:#256F7C; background:#EAF4F7; color:#1B5560; }
+.wb-grade-btn.is-合格 { border-color:#C98B2B; background:#FBF4E6; color:#8A5612; }
+.wb-grade-btn.is-待提高 { border-color:#AF4236; background:#FBECE9; color:#8E2F25; }
+.wb-grade-btn:hover { filter:brightness(.96); }
+.wb-exam-empty { margin:6px 0 0; color:var(--ink-3); font-size:14px; }
+.wb-stat { font-size:13px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+.wb-score-table-wrap { overflow-x:auto; }
+.wb-score-table { width:100%; border-collapse:collapse; font-size:13.5px; }
+.wb-score-table th, .wb-score-table td { padding:9px 10px; border-bottom:1px solid var(--line); text-align:left; }
+.wb-score-table th { font-size:12px; color:var(--ink-3); font-weight:600; }
+.wb-grade-pill { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:700; }
+.wb-grade-pill.is-优秀 { background:#EAF5EE; color:#165B37; }
+.wb-grade-pill.is-良好 { background:#EAF4F7; color:#1B5560; }
+.wb-grade-pill.is-合格 { background:#FBF4E6; color:#8A5612; }
+.wb-grade-pill.is-待提高 { background:#FBECE9; color:#8E2F25; }

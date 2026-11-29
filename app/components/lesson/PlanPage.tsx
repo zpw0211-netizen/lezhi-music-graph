@@ -12,6 +12,8 @@ import { EDITION } from "../../lib/app/books";
 import { bareWorkName, type BookDirectory, type CanonicalGraph, type Entity } from "../../lib/app/types";
 import { STANDARD } from "../../lib/lesson/curriculum";
 import { MelodySet } from "./MelodyPlayer";
+import { ClassProgressPanel } from "./ClassProgressPanel";
+import { ExamHallPanel } from "./ExamHallPanel";
 import { WorkbenchIcon } from "../WorkbenchIcon";
 
 type Relation = { id: string; subject: string; predicate: string; label?: string; objectId?: string | null; literal?: string | null; provenance?: boolean; extended?: boolean; bookKeys?: string[] };
@@ -65,6 +67,7 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
   const lessons = lessonsOf(bookKey);
   const work: Entity | undefined = lessons.find((entity) => bareWorkName(entity.name) === routeWork);
 
+  const [workbenchTab, setWorkbenchTab] = useState<"plan" | "classes" | "exam">("plan");
   const [request, setRequest] = useState("");
   const [message, setMessage] = useState("");
   // 一句话里读出的要求；换一次要求就重新挂载教案（token 变化），新课的数据就位后立即生成。
@@ -133,12 +136,42 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
   return <section className="lesson plan plan-v2" aria-labelledby="plan-title">
     <header className="plan-hero">
       <div>
-        <p className="plan-kicker">教师端 · 样板</p>
+        <p className="plan-kicker">教师工作台</p>
         <h1 id="plan-title">智能备课</h1>
       </div>
-      <p className="plan-lead">说一句你要上什么课、班里什么情况，芽谱排出一节课的详案。音乐资源都来自已核对的教材数据，生成后可以逐句修改，教案检查会随改随查。</p>
+      <p className="plan-lead">集「单课详案与 PPTX/Word 导出」「平行班进度本」「期末抽签考场与测验卷」于一体，全基于已核对的教材数据，本机保存可整包带走。</p>
     </header>
 
+    <div className="plan-subtabs" role="tablist" aria-label="教师工作台切换">
+      {([
+        ["plan", "单课备课", "生成详案 · 导 Word/PPTX"],
+        ["classes", "班级与进度", "一师多班进度本"],
+        ["exam", "考核与抽签", "期末抽签考场 · A4 测验卷"],
+      ] as const).map(([key, label, sub]) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={workbenchTab === key}
+          className={workbenchTab === key ? "is-active" : ""}
+          onClick={() => setWorkbenchTab(key)}
+        >
+          <strong>{label}</strong>
+          <small>{sub}</small>
+        </button>
+      ))}
+    </div>
+
+    <div className="plan-carry">
+      <span>换一台电脑上课？</span>
+      <button type="button" className="plan-link" onClick={exportBackup}>导出全部备课与班级文件</button>
+      <button type="button" className="plan-link" onClick={() => fileRef.current?.click()}>导入备课文件</button>
+      <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={importBackup} />
+      <small>教案、课件修改、平行班进度与考核成绩只存在本机浏览器里，导出成文件即可带去教室电脑。</small>
+      {carry && <p className="plan-message" role="status">{carry}</p>}
+    </div>
+
+    {workbenchTab === "plan" && <>
     <div className="plan-start">
       <form className="plan-request" onSubmit={submitRequest}>
         <label htmlFor="plan-request" className="plan-start-title">用一句话说要求</label>
@@ -168,15 +201,6 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
       </div>
     </div>
 
-    <div className="plan-carry">
-      <span>换一台电脑上课？</span>
-      <button type="button" className="plan-link" onClick={exportBackup}>导出备课文件</button>
-      <button type="button" className="plan-link" onClick={() => fileRef.current?.click()}>导入备课文件</button>
-      <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={importBackup} />
-      <small>教案和上课模式里的修改只存在这台电脑的浏览器里，导出成文件就能带走。</small>
-      {carry && <p className="plan-message" role="status">{carry}</p>}
-    </div>
-
     {!work && <section className="plan-gains" aria-labelledby="plan-gains-title">
       <h2 id="plan-gains-title">一份详案里有什么</h2>
       <ul>{GAINS.map(([title, text], index) => <li key={title}>
@@ -186,6 +210,29 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
     </section>}
     {work && context && <PlanEditor key={`${bookKey}:${work.id}:${asked.token}`} bookKey={bookKey} workId={work.id} context={context} asked={asked.options}
       assetUrl={assetUrl} books={books} graph={graph} onOpenLesson={onOpenLesson} />}
+    </>}
+
+    {workbenchTab === "classes" && (
+      <ClassProgressPanel
+        books={books}
+        defaultBookKey={bookKey}
+        lessonsOf={lessonsOf}
+        onOpenLesson={onOpenLesson}
+        onJumpToPlan={(targetWork, targetBook) => {
+          setWorkbenchTab("plan");
+          onRoute(targetBook, targetWork);
+        }}
+      />
+    )}
+
+    {workbenchTab === "exam" && (
+      <ExamHallPanel
+        graph={graph}
+        books={books}
+        defaultBookKey={bookKey}
+        lessonsOf={lessonsOf}
+      />
+    )}
   </section>;
 }
 

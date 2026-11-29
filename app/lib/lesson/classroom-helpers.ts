@@ -114,3 +114,24 @@ export function detectHorizontalSwipe(dx: number, dy: number, elapsedMs: number)
   if (Math.abs(dy) > Math.abs(dx) * 0.5) return 0;
   return dx < 0 ? 1 : -1;
 }
+
+/** 歌词背唱挖空：每小节保留第一个汉字作为起词提示，其余汉字替换为下划线，标点保留。 */
+export function maskLyricForRecite(lyric: string | undefined, keepHint: boolean): string {
+  if (!lyric) return "\u00A0";
+  if (keepHint) return lyric;
+  return lyric.replace(/[\p{Script=Han}A-Za-z0-9]/gu, "＿");
+}
+
+/** 课堂随机点名（不重复抽取）：从 1..total 中避开已抽过的学号，全部抽完后自动开始新一轮。 */
+export function pickNextStudent(total: number, alreadyPicked: number[], rand: () => number = Math.random): { picked: number; reset: boolean } {
+  const n = Math.max(1, Math.min(120, Math.floor(total)));
+  const used = new Set(alreadyPicked.filter((x) => x >= 1 && x <= n));
+  const pool: number[] = [];
+  for (let i = 1; i <= n; i += 1) {
+    if (!used.has(i)) pool.push(i);
+  }
+  const reset = pool.length === 0;
+  const source = reset ? Array.from({ length: n }, (_, i) => i + 1) : pool;
+  const idx = Math.min(source.length - 1, Math.max(0, Math.floor(rand() * source.length)));
+  return { picked: source[idx] ?? 1, reset };
+}

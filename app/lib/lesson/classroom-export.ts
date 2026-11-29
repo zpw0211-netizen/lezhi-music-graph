@@ -81,6 +81,7 @@ export type ClassroomSummaryInput = {
   picks: Record<string, string[]>;
   boards: string[];
   stars: Record<string, number>;
+  groupScores?: number[];
 };
 
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
@@ -139,6 +140,14 @@ export function exportClassroomSummaryPng(input: ClassroomSummaryInput): boolean
     for (const [area, score] of starRows) {
       blocks.push({ kind: "line", label: area, text: `${"★".repeat(score)}${"☆".repeat(Math.max(0, 3 - score))}（${score}/3）` });
     }
+    blocks.push({ kind: "spacer" });
+  }
+  const scoredGroups = (input.groupScores ?? []).some((n) => n > 0);
+  if (scoredGroups && input.groupScores) {
+    blocks.push({ kind: "section", text: "四、小组课堂积分榜" });
+    input.groupScores.forEach((score, idx) => {
+      blocks.push({ kind: "line", label: `第 ${idx + 1} 组`, text: `${"★".repeat(Math.min(10, score))}（共 ${score} 颗星）` });
+    });
     blocks.push({ kind: "spacer" });
   }
   if (!blocks.length) {

@@ -14,6 +14,7 @@ import { detectHorizontalSwipe } from "../../lib/lesson/classroom-helpers";
 import { deleteStoredMedia, inferMediaRole, listStoredMedia, saveStoredMedia, updateStoredMediaRole, type MediaRole } from "../../lib/lesson/local-media-store";
 import type { Melody } from "../../lib/lesson/melodies";
 import { WorkbenchIcon } from "../WorkbenchIcon";
+import { QrCard, qrSvg } from "../share/SharePanel";
 import { ExplorationPage } from "../exploration/ExplorationPage";
 import { useExplorationTools, type ExplorationView } from "../exploration/exploration-tools";
 import {
@@ -136,12 +137,13 @@ const DESIGN_NOTES: Record<string, string> = {
 };
 
 export function ReflectivePresent({
-  workId, bookKey, workName, workType, mode, grade, bookName, unitName, scorePage, creators, facts, melody, scores, tasks, questions, knowledgePoints = [], artUrl, assetUrl, notationStyle = "jianpu", onClose,
+  workId, bookKey, workName, workType, mode, grade, bookName, unitName, scorePage, creators, facts, melody, scores, tasks, questions, knowledgePoints = [], practiceUrl, artUrl, assetUrl, notationStyle = "jianpu", onClose,
 }: {
   workId: string; bookKey?: string; workName: string; workType: string; mode?: string; grade?: number; bookName?: string; unitName: string;
   scorePage: number | null; creators: Array<{ id: string; label: string; value: string }>; facts: LessonFact[];
   melody?: Melody[]; scores: ScoreAsset[]; tasks: Array<{ text: string; focus: string[] }>; questions: Question[];
   knowledgePoints?: ClassroomKnowledgePoint[];
+  practiceUrl?: string;
   artUrl?: string; assetUrl: (path: string) => string; notationStyle?: "jianpu" | "staff"; onClose: () => void;
 }) {
   // 只在点开上课模式后渲染（浏览器端），可以直接读本机保存的备课设置。
@@ -186,28 +188,38 @@ export function ReflectivePresent({
 
   // 课堂互动：初听感知表的勾选、小组共识板、自评星级——本会话内自动暂存，防误退丢失，并支持一键导出课堂记录图。
   const sessionKey = `yapu-session:${storageKey}`;
-  const [sessionInit] = useState<{ picks: Record<string, string[]>; boards: string[]; stars: Record<string, number>; quizPicks: Record<string, string> }>(() => {
+  const [sessionInit] = useState<{ picks: Record<string, string[]>; boards: string[]; stars: Record<string, number>; quizPicks: Record<string, string>; groupScores: number[] }>(() => {
     try {
       const raw = window.sessionStorage.getItem(sessionKey);
       if (raw) {
-        const parsed = JSON.parse(raw) as { picks?: Record<string, string[]>; boards?: string[]; stars?: Record<string, number>; quizPicks?: Record<string, string> };
+        const parsed = JSON.parse(raw) as { picks?: Record<string, string[]>; boards?: string[]; stars?: Record<string, number>; quizPicks?: Record<string, string>; groupScores?: number[] };
         return {
           picks: parsed.picks ?? {},
           boards: Array.isArray(parsed.boards) && parsed.boards.length === 4 ? parsed.boards : ["", "", "", ""],
           stars: parsed.stars ?? {},
           quizPicks: parsed.quizPicks ?? {},
+          groupScores: Array.isArray(parsed.groupScores) && parsed.groupScores.length === 4 ? parsed.groupScores : [0, 0, 0, 0],
         };
       }
     } catch { /* ignore */ }
-    return { picks: {}, boards: ["", "", "", ""], stars: {}, quizPicks: {} };
+    return { picks: {}, boards: ["", "", "", ""], stars: {}, quizPicks: {}, groupScores: [0, 0, 0, 0] };
   });
   const [picks, setPicks] = useState<Record<string, string[]>>(sessionInit.picks);
   const [boards, setBoards] = useState<string[]>(sessionInit.boards);
   const [stars, setStars] = useState<Record<string, number>>(sessionInit.stars);
   const [quizPicks, setQuizPicks] = useState<Record<string, string>>(sessionInit.quizPicks);
+  const [groupScores, setGroupScores] = useState<number[]>(sessionInit.groupScores);
   useEffect(() => {
-    try { window.sessionStorage.setItem(sessionKey, JSON.stringify({ picks, boards, stars, quizPicks })); } catch { /* ignore */ }
-  }, [sessionKey, picks, boards, stars, quizPicks]);
+    try { window.sessionStorage.setItem(sessionKey, JSON.stringify({ picks, boards, stars, quizPicks, groupScores })); } catch { /* ignore */ }
+  }, [sessionKey, picks, boards, stars, quizPicks, groupScores]);
+  const [homeworkQr, setHomeworkQr] = useState<{ url: string; svg: string } | null>(null);
+  const openHomeworkQr = async () => {
+    if (!practiceUrl) return;
+    try {
+      const svg = await qrSvg(practiceUrl);
+      setHomeworkQr({ url: practiceUrl, svg });
+    } catch { /* ignore */ }
+  };
   const [exportNote, setExportNote] = useState("");
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const teleprompterOpenRef = useRef(false);
@@ -444,6 +456,9 @@ export function ReflectivePresent({
     { key: "r-homework", stage: "summary", step: "课后作业", title: "课后作业", steps: 1, art: "homework", render: () => <div className="reflect-wide is-homework">
       <h2>课后作业</h2>
       {text("r-homework", regular.homework, "p")}
+      {practiceUrl && <div className="reflect-export-row">
+        <button type="button" onClick={() => void openHomeworkQr()}>投影学生回家练唱码（扫码跟唱）</button>
+      </div>}
     </div> },
   ];
 
@@ -559,6 +574,9 @@ export function ReflectivePresent({
     { key: "homework", stage: "summary", step: "反思成长档案", title: "课后任务", steps: 1, art: "homework", render: () => <div className="reflect-wide is-homework">
       <h2>课后任务</h2>
       {text("homework", script.homework, "p")}
+      {practiceUrl && <div className="reflect-export-row">
+        <button type="button" onClick={() => void openHomeworkQr()}>投影学生回家练唱码（扫码跟唱）</button>
+      </div>}
     </div> },
   ];
 
@@ -889,6 +907,7 @@ export function ReflectivePresent({
       picks,
       boards,
       stars,
+      groupScores,
     });
     setExportNote(ok ? "✓ 课堂记录图已保存" : "导出失败");
     window.setTimeout(() => setExportNote(""), 3000);
@@ -1162,7 +1181,16 @@ export function ReflectivePresent({
         onClose={() => setMediaOpen(false)}
       />
     )}
-    {podiumOpen && <PodiumToolkit onClose={() => setPodiumOpen(false)} />}
+    {podiumOpen && <PodiumToolkit groupScores={groupScores} onGroupScoresChange={setGroupScores} onClose={() => setPodiumOpen(false)} />}
+    {homeworkQr && (
+      <QrCard
+        title={`${work} · 学生回家练唱码`}
+        url={homeworkQr.url}
+        svg={homeworkQr.svg}
+        tip="请家长或同学扫码打开极简练唱卡，回家跟着原速/慢速范唱练习。"
+        onClose={() => setHomeworkQr(null)}
+      />
+    )}
     {blackout && <BlackoutCurtain workName={work} onDismiss={() => setBlackout(false)} />}
     <footer className="present-bar">
       <span>{work} · {LESSON_KINDS[kind]}</span>

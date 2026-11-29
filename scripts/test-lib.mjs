@@ -47,6 +47,7 @@ const SOURCES = {
   classroomHelpers: path.join(repoRoot, "app", "lib", "lesson", "classroom-helpers.ts"),
   classroomExport: path.join(repoRoot, "app", "lib", "lesson", "classroom-export.ts"),
   pptxExport: path.join(repoRoot, "app", "lib", "lesson", "pptx-export.ts"),
+  teacherWorkbench: path.join(repoRoot, "app", "lib", "lesson", "teacher-workbench.ts"),
   localMediaStore: path.join(repoRoot, "app", "lib", "lesson", "local-media-store.ts"),
   planSync: path.join(repoRoot, "app", "lib", "lesson", "plan-sync.ts"),
 };
@@ -193,9 +194,10 @@ const { parseRoute, formatRoute, HOME_ROUTE } = await loaded.routing;
 const { isStarredWork, hasMelody, getScoreMedia, getPrintedPage, matchesBookScope, parseUnitTask } = await loaded.unitData;
 const { CHROMATIC_PITCH_NAMES, HEPTATONIC_MODES, heptatonicPhrase, transposePitchClass } = await loaded.labScales;
 const { makeLupanPhrase, normalizePitchClass, transposeTonicFromDrag } = await loaded.lupanModel;
-const { transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange, buildMelodySections, detectHorizontalSwipe } = await loaded.classroomHelpers;
+const { transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange, buildMelodySections, detectHorizontalSwipe, maskLyricForRecite, pickNextStudent } = await loaded.classroomHelpers;
 const { applySlideOrder, moveSlideKey, serializeLessonPrepPack, parseLessonPrepPack } = await loaded.classroomExport;
 const { buildPptxBytes, buildPptxFromPlan } = await loaded.pptxExport;
+const { createParallelClasses, advanceClassToNextLesson, pickRandomExamWork, exportExamScoresCsv, buildExamPaperHtml } = await loaded.teacherWorkbench;
 const { inferMediaRole } = await loaded.localMediaStore;
 const { buildSlideSyncFromPlan, slideStorageKey } = await loaded.planSync;
 
@@ -1168,6 +1170,57 @@ t("OOXML PPTX 导出：生成合法 ZIP/PresentationML，含演讲者备注、�
   assert.ok(planText.includes("《茉莉花》"));
   assert.ok(planText.includes("板书设计"));
   assert.ok(planText.includes("设计意图：激发兴趣"));
+});
+
+t("视唱/背唱挖空与课堂不重复随机点名", () => {
+  assert.equal(maskLyricForRecite("五星", true), "五星");
+  assert.equal(maskLyricForRecite("红旗，", false), "＿＿，");
+  assert.equal(maskLyricForRecite(undefined, false), "\u00A0");
+
+  const first = pickNextStudent(3, [1, 3], () => 0);
+  assert.deepEqual(first, { picked: 2, reset: false });
+  const round2 = pickNextStudent(3, [1, 2, 3], () => 0.4);
+  assert.equal(round2.reset, true);
+  assert.ok(round2.picked >= 1 && round2.picked <= 3);
+});
+
+t("教师工作台：平行班批量创建、推进下一课、期末抽签避重、CSV 成绩单与 A4 测验卷", () => {
+  const classes = createParallelClasses({
+    gradeLabel: "七",
+    count: 3,
+    bookKey: "g7s1",
+    firstWorkName: "歌唱祖国",
+    existingNames: ["七（2）班"],
+    nowIso: "2026-11-29T00:00:00.000Z",
+  });
+  assert.deepEqual(classes.map((c) => c.className), ["七（1）班", "七（3）班"]);
+  const next = advanceClassToNextLesson(classes[0], ["歌唱祖国", "彩色的中国", "领航"], "2026-11-29T01:00:00.000Z");
+  assert.equal(next.workName, "彩色的中国");
+
+  const drawn = pickRandomExamWork(["歌唱祖国", "茉莉花"], "歌唱祖国", () => 0);
+  assert.equal(drawn, "茉莉花");
+
+  const csv = exportExamScoresCsv([{
+    id: "e1",
+    className: "七（1）班",
+    studentLabel: "1号 张三",
+    bookKey: "g7s1",
+    workName: "《歌唱祖国》",
+    grade: "优秀",
+    comment: "音准稳，弱起准",
+    recordedAt: "2026-11-29T02:00:00.000Z",
+  }]);
+  assert.ok(csv.startsWith("\uFEFF班级,学生/学号"));
+  assert.ok(csv.includes("七（1）班,1号 张三,《歌唱祖国》,优秀,音准稳，弱起准"));
+
+  const html = buildExamPaperHtml({
+    title: "七年级上册期末音乐测验",
+    bookTitle: "人音版七年级上册",
+    listeningWorks: ["《歌唱祖国》"],
+    questions: [{ prompt: "《歌唱祖国》的拍号是？", options: ["2/4", "3/4", "4/4", "6/8"], answer: "2/4", workName: "《歌唱祖国》" }],
+  });
+  assert.ok(html.includes("听辨曲目"));
+  assert.ok(html.includes("参考答案（教师留存）"));
 });
 
 // ---- 变异检查（父进程）：仅完整测试运行中预期用例失败才算捕获 ----

@@ -13,6 +13,7 @@ import { unitArtPath, workArtPath } from "../../lib/app/unit-art";
 import { checkLessonOfflineReady, collectLessonOfflineUrls, prepareLessonOffline } from "../../lib/lesson/offline-prep";
 import { barsWith, buildKMap, GROUPS as KGROUPS, pointLabel, scorePointOf, type KGroup } from "../../lib/graph/kmap";
 import type { ClassroomKnowledgePoint } from "./ClassroomExtras";
+import { QrCard, qrSvg } from "../share/SharePanel";
 import type { CanonicalGraph } from "../../lib/app/types";
 
 type LessonEntity = {
@@ -235,6 +236,31 @@ export function LessonPage({
   }, [entities, entityMap, melody, relationships, tagBookKey, work, workId]);
 
   const [conceptId, setConceptId] = useState<string | null>(null);
+  const [practiceQr, setPracticeQr] = useState<{ url: string; svg: string } | null>(null);
+  const [studentView, setStudentView] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return new URLSearchParams(window.location.search).get("student") === "1";
+  });
+  const studentPracticeUrl = useMemo(() => {
+    if (typeof window === "undefined" || !work) return "";
+    const bare = work.name.replace(/^《|》$/g, "");
+    const bookSeg = tagBookKey ? `${encodeURIComponent(tagBookKey)}/` : "";
+    return `${window.location.origin}${window.location.pathname}?student=1#/lesson/${bookSeg}${encodeURIComponent(bare)}`;
+  }, [tagBookKey, work]);
+  const openPracticeQr = async () => {
+    if (!studentPracticeUrl) return;
+    try {
+      const svg = await qrSvg(studentPracticeUrl);
+      setPracticeQr({ url: studentPracticeUrl, svg });
+    } catch { /* ignore */ }
+  };
+  const exitStudentView = () => {
+    setStudentView(false);
+    if (typeof window !== "undefined") {
+      const clean = `${window.location.pathname}${window.location.hash}`;
+      window.history.replaceState(null, "", clean);
+    }
+  };
   const [presenting, setPresenting] = useState(() => {
     if (typeof window === "undefined" || !work) return false;
     try {
@@ -285,10 +311,38 @@ export function LessonPage({
   };
 
   if (!work) return <section className="lesson-empty"><p>没有找到这一课。</p><button type="button" onClick={onBack}>返回</button></section>;
+  const scorePage = getPrintedPage(scoreMedia);
+
+  // 学生回家练唱极简卡（扫码直达）：去掉备课/图谱干扰，只留超大歌名、交互跟唱与视唱/背唱开关。
+  if (studentView) {
+    return <section className="lesson lesson-student-card" aria-labelledby="student-lesson-title">
+      <header className="student-card-head">
+        <p className="student-card-kicker">芽谱 AI · 学生回家练唱卡</p>
+        <h1 id="student-lesson-title">{work.name}</h1>
+        <p className="student-card-meta">
+          {[lesson.book?.name, lesson.unit?.name, scorePage ? `教材第 ${scorePage} 页` : ""].filter(Boolean).join(" · ")}
+        </p>
+      </header>
+      <div className="student-card-body">
+        {melody ? (
+          <>
+            <p className="student-card-tip">建议练唱步骤：① 先选「人声」原速听一遍 → ② 开「跟唱」逐句学 → ③ 切「背唱」检验自己记住了多少。</p>
+            <MelodySet melodies={melody} notationStyle={EDITION.notation ?? "jianpu"} />
+          </>
+        ) : (
+          <p className="lesson-note">本课暂未收录在线交互旋律，请对照教材原页练习。</p>
+        )}
+        <VocalDemo workName={work.name} assetUrl={assetUrl} />
+      </div>
+      <footer className="student-card-foot">
+        <button type="button" onClick={exitStudentView}>查看完整课程页（教师/拓展）</button>
+      </footer>
+    </section>;
+  }
+
   const creators = mergeCreators(lesson.own
     .filter((relation) => /^(作词|作曲|词曲作者|填词|改词|编词|译配|译词|配歌|配曲|编曲|编配|改编|整理|整理改编|记谱|记谱配词|记录|传谱|编合唱|配合唱)$/.test(relation.predicate))
     .map((relation) => ({ id: relation.id, label: relation.predicate, value: valueOf(relation) })));
-  const scorePage = getPrintedPage(scoreMedia);
   // 栏目名、没有谱例的活动（我爱大自然、音乐万花筒……）和目录外只在节目单里提到的曲名不是一课：目录和翻页都不列。
   // 规则与 build-units 的单元作品列表一致：有栏目、有旋律、有谱例或是朗诵作品才算一课。
   const inContents = (entity: LessonEntity) => relationships.some((relation) => relation.subject === entity.id && relation.predicate === "学习方式");
@@ -346,6 +400,7 @@ export function LessonPage({
                     : "离线预备"}
             </button>
             {onKnowledge && <button type="button" onClick={() => onKnowledge(lesson.bookKey)}><WorkbenchIcon name="graph" />本课知识点</button>}
+            {melody && <button type="button" onClick={() => void openPracticeQr()} title="生成学生回家练唱二维码，扫码直达清爽跟唱卡">练唱码</button>}
             <button type="button" onClick={() => onWorkGraph(workId)}><WorkbenchIcon name="graph" />作品图谱</button>
           </div>
         </header>
@@ -443,10 +498,24 @@ export function LessonPage({
       tasks={lesson.tasks.map(parseUnitTask)}
       questions={questions}
       knowledgePoints={classroomKnowledgePoints}
+      practiceUrl={melody ? studentPracticeUrl : undefined}
       artUrl={lesson.artPath ? assetUrl(lesson.artPath) : undefined}
       assetUrl={assetUrl}
       onClose={closePresent}
     />}
+    {practiceQr && (
+      <QrCard
+        title={`${work.name} · 学生回家练唱码`}
+        url={practiceQr.url}
+        svg={practiceQr.svg}
+        tip="微信/手机扫码即可打开清爽的学生练唱卡（支持人声范唱、慢速跟唱与背唱挖空）。"
+        onClose={() => setPracticeQr(null)}
+      >
+        <div className="student-qr-preview">
+          <button type="button" onClick={() => { setPracticeQr(null); setStudentView(true); }}>在本页预览学生练唱卡</button>
+        </div>
+      </QrCard>
+    )}
   </section>;
 }
 

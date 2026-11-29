@@ -156,7 +156,7 @@ export function saveFile(blob: Blob, name: string) {
 
 // —— 备课文件：本机保存的教案和课件修改，整包带走 ——
 // 教案（yapu-plan:）、上课模式里的改写与隐藏页（yapu-reflective:）、课堂模式（yapu-lesson-model）。
-const BACKUP_KEYS = /^(yapu-plan:|yapu-reflective:|yapu-lesson-model$)/;
+const BACKUP_KEYS = /^(yapu-plan:|yapu-reflective:|yapu-lesson-model$|yapu-classes:|yapu-exam:)/;
 const BACKUP_MARK = "yapu-lesson-backup";
 type Backup = { app: typeof BACKUP_MARK; version: 1; exportedAt: string; items: Record<string, string> };
 
