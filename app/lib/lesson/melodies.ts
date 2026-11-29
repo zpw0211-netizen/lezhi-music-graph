@@ -134,7 +134,7 @@ const HS_BOOKS: Array<[string, Record<string, Melody[]>]> = ([["hs-m1", HS_M1], 
 const HC_BOOKS: Array<[string, Record<string, Melody[]>]> = ([["hc-g1s1", HC_G1S1], ["hc-g1s2", HC_G1S2], ["hc-g2s1", HC_G2S1], ["hc-g2s2", HC_G2S2], ["hc-g3s1", HC_G3S1], ["hc-g3s2", HC_G3S2], ["hc-g4s1", HC_G4S1], ["hc-g5s1", HC_G5S1], ["hc-g6s1", HC_G6S1], ["hc-g7s1", HC_G7S1], ["hc-g7s2", HC_G7S2], ["hc-g8s1", HC_G8S1], ["hc-g8s2", HC_G8S2], ["hc-g9s1", HC_G9S1]] as Array<[string, Record<string, Melody[]>]>).map(([key, book]) => [key, pepKeys(book)]);
 // 苏少版各册自己的转写，同样按册分开存放，键去掉《》。
 const SS_BOOKS: Array<[string, Record<string, Melody[]>]> = ([["ss-g1s1", SS_G1S1], ["ss-g1s2", SS_G1S2], ["ss-g2s1", SS_G2S1], ["ss-g2s2", SS_G2S2], ["ss-g3s1", SS_G3S1], ["ss-g3s2", SS_G3S2]] as Array<[string, Record<string, Melody[]>]>).map(([key, book]) => [key, pepKeys(book)]);
-const SS_MELODY_ALIASES: Record<string, Record<string, string>> = {
+const SS_MELODY_ALIASES: Record<string, Record<string, string | string[]>> = {
   "ss-g1s1": {
     "祖国，祖国我们爱你": "祖国，我们爱你",
     "《惊愕交响曲》第二乐章（片段）": "惊愕交响曲",
@@ -144,6 +144,24 @@ const SS_MELODY_ALIASES: Record<string, Record<string, string>> = {
   },
   "ss-g2s2": {
     "歌中歌": "歌中歌·红太阳照山河",
+  },
+  "ss-g3s1": {
+    "Do Re Mi": "Do-Re-Mi",
+    "竖笛练习（一）": ["竖笛练习（一）·指法7吹奏", "竖笛练习（一）·指法7接龙"],
+    "竖笛练习（二）": "竖笛练习（二）·接龙吹奏",
+    "竖笛练习（三）": "竖笛练习（三）·接龙吹奏",
+    "竖笛练习（四）": "竖笛练习（四）·第一条",
+    "竖笛练习（五）": ["小快板", "竖笛练习（五）·第二条"],
+    "竖笛练习（六）": ["竖笛练习（六）·第一条", "竖笛练习（六）·第二条"],
+  },
+  "ss-g3s2": {
+    "赶花会": ["赶花会·主题一", "赶花会·主题二"],
+    "竖笛练习（一）": "拍豆角",
+    "竖笛练习（二）": ["四川民歌·太阳", "竖笛练习（二）·第一条", "竖笛练习（二）·长音与节奏"],
+    "竖笛练习（三）": "啄木鸟",
+    "竖笛练习（四）": "竖笛练习（四）·二声部轮奏",
+    "竖笛练习（五）": "竖笛练习（五）·二声部",
+    "竖笛练习（六）": "布谷鸟",
   },
 };
 const GRADE_LABELS: Record<string, string> = { "1": "一年级", "2": "二年级", "3": "三年级", "4": "四年级", "5": "五年级", "6": "六年级", "7": "七年级", "8": "八年级", "9": "九年级" };
@@ -218,7 +236,11 @@ function findMelodies(bookKey: string | undefined, names: string[]): { melodies:
       if (book[bare]?.length) return { melodies: book[bare], name };
       if (bookKey.startsWith("ss-")) {
         const mapped = SS_MELODY_ALIASES[bookKey]?.[name] ?? SS_MELODY_ALIASES[bookKey]?.[bare];
-        if (mapped && book[mapped]?.length) return { melodies: book[mapped], name: mapped };
+        if (mapped) {
+          const keys = Array.isArray(mapped) ? mapped : [mapped];
+          const combined = keys.flatMap((k) => book[k] ?? []);
+          if (combined.length) return { melodies: combined, name: keys[0] };
+        }
         const stripped = bare.replace(/（(?:选段|片段|一)）$/, "");
         if (stripped !== bare && book[stripped]?.length) return { melodies: book[stripped], name: stripped };
       }
