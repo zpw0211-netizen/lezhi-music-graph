@@ -71,6 +71,7 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
 
   const [workbenchTab, setWorkbenchTab] = useState<"plan" | "classes" | "exam" | "custom">("plan");
   const [usbDialogOpen, setUsbDialogOpen] = useState(false);
+  const [backupRev, setBackupRev] = useState(0);
   const [request, setRequest] = useState("");
   const [message, setMessage] = useState("");
   // 一句话里读出的要求；换一次要求就重新挂载教案（token 变化），新课的数据就位后立即生成。
@@ -134,6 +135,7 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
     if (!applyBackup(result.items)) { setCarry("浏览器不允许保存（可能是无痕窗口），没有导入成功。"); return; }
     setCarry(`已恢复共 ${result.total} 项数据（含 ${result.plans} 份教案、${result.decks} 课课件修改及班级/考核/校歌）。`);
     setAsked((current) => ({ token: current.token + 1, options: null }));
+    setBackupRev((n) => n + 1);
   };
 
   return <section className="lesson plan plan-v2" aria-labelledby="plan-title">
@@ -219,6 +221,7 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
 
     {workbenchTab === "classes" && (
       <ClassProgressPanel
+        key={`cls-${backupRev}`}
         books={books}
         defaultBookKey={bookKey}
         lessonsOf={lessonsOf}
@@ -232,6 +235,7 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
 
     {workbenchTab === "exam" && (
       <ExamHallPanel
+        key={`exam-${backupRev}`}
         graph={graph}
         books={books}
         defaultBookKey={bookKey}
@@ -239,7 +243,7 @@ export function PlanPage({ graph, books, bookKey: routeBook, work: routeWork, as
       />
     )}
 
-    {workbenchTab === "custom" && <CustomSongPanel />}
+    {workbenchTab === "custom" && <CustomSongPanel key={`custom-${backupRev}`} />}
 
     {usbDialogOpen && (
       <UsbPackDialog

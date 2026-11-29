@@ -200,29 +200,37 @@ html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:15p
 (function(){
 const PACK=JSON.parse(document.getElementById("yapu-pack-data").textContent);
 const SEMI=[0,0,2,4,5,7,9,11];
+const esc=(s)=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 let active=PACK.songs[0]||null, lyricMode="lyrics", rate=1, trans=0, loopA=null, loopB=null;
-let playing=false, timers=[], audioCtx=null, penOn=false, drawing=false, strokes=[], curStroke=null;
+let playing=false, timers=[], audioCtx=null, sessionGain=null, activeOscs=[], penOn=false, drawing=false, strokes=[], curStroke=null;
 let rollHistory=[];
 
 function ctx(){ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==="suspended") audioCtx.resume(); return audioCtx; }
-function playTone(midi,dur,at){
+function playTone(midi,dur,at,dest){
   const c=ctx(), f=440*Math.pow(2,(midi-69)/12);
   const g=c.createGain(), o1=c.createOscillator(), o2=c.createOscillator();
   o1.type="triangle"; o2.type="sine"; o1.frequency.value=f; o2.frequency.value=f*2;
   const g2=c.createGain(); g2.gain.value=0.18;
-  o1.connect(g); o2.connect(g2).connect(g); g.connect(c.destination);
+  o1.connect(g); o2.connect(g2).connect(g); g.connect(dest);
   g.gain.setValueAtTime(0.0001,at); g.gain.linearRampToValueAtTime(0.24,at+0.015);
   g.gain.exponentialRampToValueAtTime(0.0001,at+Math.max(0.09,dur*0.95));
   o1.start(at); o2.start(at); o1.stop(at+dur+0.04); o2.stop(at+dur+0.04);
+  activeOscs.push(o1,o2);
 }
-function playClick(strong,at){
+function playClick(strong,at,dest){
   const c=ctx(), o=c.createOscillator(), g=c.createGain();
   o.type="sine"; o.frequency.value=strong?1520:1020;
   g.gain.setValueAtTime(0.0001,at); g.gain.exponentialRampToValueAtTime(strong?0.22:0.13,at+0.004); g.gain.exponentialRampToValueAtTime(0.0001,at+0.05);
-  o.connect(g).connect(c.destination); o.start(at); o.stop(at+0.06);
+  o.connect(g).connect(dest); o.start(at); o.stop(at+0.06);
+  activeOscs.push(o);
 }
 function stopPlay(){
   playing=false; timers.forEach(clearTimeout); timers=[];
+  if(sessionGain&&audioCtx){
+    try{ sessionGain.gain.cancelScheduledValues(audioCtx.currentTime); sessionGain.gain.setValueAtTime(0,audioCtx.currentTime); sessionGain.disconnect(); }catch(e){}
+  }
+  activeOscs.forEach(o=>{ try{ o.stop(); }catch(e){} });
+  activeOscs=[]; sessionGain=null;
   document.querySelectorAll(".note.is-now").forEach(el=>el.classList.remove("is-now"));
   const b=document.getElementById("btnPlay"); b.textContent="▶ 播放"; b.className="btn is-primary";
 }
@@ -235,29 +243,34 @@ function startPlay(fromBar){
   const sBar=(loopA!=null&&loopB!=null)?Math.min(loopA,loopB):(fromBar||0);
   const eBar=(loopA!=null&&loopB!=null)?Math.max(loopA,loopB):(m.bars.length-1);
   const c=ctx();
+  sessionGain=c.createGain(); sessionGain.gain.value=1; sessionGain.connect(c.destination);
   let t=c.currentTime+0.05;
   if(document.getElementById("chkCount").checked){
     const beats=m.meter.startsWith("3")?3:m.meter.startsWith("2")?2:m.meter.startsWith("6")?6:4;
-    for(let i=0;i<beats;i++){ playClick(i===0,t+i*secPerBeat); }
+    for(let i=0;i<beats;i++){ playClick(i===0,t+i*secPerBeat,sessionGain); }
     t+=beats*secPerBeat;
   }
-  const baseNow=c.currentTime;
+  const flat=[];
   for(let bi=sBar;bi<=eBar;bi++){
     const bar=m.bars[bi]||[];
-    for(let ni=0;ni<bar.length;ni++){
-      const note=bar[ni], dur=(note.b||1)*secPerBeat;
-      if(note.d>0&&note.d<=7&&!note.tie){
-        const midi=(m.tonicMidi||60)+SEMI[note.d]+12*(note.o||0)+(note.a||0)+trans;
-        playTone(midi,dur,t);
-      }
-      const delay=Math.max(0,(t-baseNow)*1000);
-      const id="n-"+bi+"-"+ni;
-      timers.push(setTimeout(()=>{
-        document.querySelectorAll(".note.is-now").forEach(el=>el.classList.remove("is-now"));
-        const el=document.getElementById(id); if(el) el.classList.add("is-now");
-      },delay));
-      t+=dur;
+    for(let ni=0;ni<bar.length;ni++) flat.push({bi,ni,note:bar[ni]});
+  }
+  const baseNow=c.currentTime;
+  for(let idx=0;idx<flat.length;idx++){
+    const item=flat[idx], note=item.note, dur=(note.b||1)*secPerBeat;
+    if(note.d>0&&note.d<=7&&!note.tie){
+      let totalDur=dur, k=idx+1;
+      while(k<flat.length&&flat[k].note.tie){ totalDur+=(flat[k].note.b||1)*secPerBeat; k++; }
+      const midi=(m.tonicMidi||60)+SEMI[note.d]+12*(note.o||0)+(note.a||0)+trans;
+      playTone(midi,totalDur,t,sessionGain);
     }
+    const delay=Math.max(0,(t-baseNow)*1000);
+    const id="n-"+item.bi+"-"+item.ni;
+    timers.push(setTimeout(()=>{
+      document.querySelectorAll(".note.is-now").forEach(el=>el.classList.remove("is-now"));
+      const el=document.getElementById(id); if(el) el.classList.add("is-now");
+    },delay));
+    t+=dur;
   }
   const endDelay=Math.max(50,(t-baseNow)*1000+40);
   timers.push(setTimeout(()=>{
@@ -277,9 +290,9 @@ function renderScore(){
   document.getElementById("btnPlan").hidden=!hasPlan;
   const pc=document.getElementById("planCard"); pc.hidden=true;
   if(hasPlan){
-    pc.innerHTML=(active.planSummary?"<div><b>教学重难点：</b>"+active.planSummary+"</div>":"")
-      +(active.boardNote?"<div><b>板书设计：</b><pre class='board-pre'>"+active.boardNote+"</pre></div>":"")
-      +(active.homework?"<div><b>课后练习：</b>"+active.homework+"</div>":"");
+    pc.innerHTML=(active.planSummary?"<div><b>教学重难点：</b>"+esc(active.planSummary)+"</div>":"")
+      +(active.boardNote?"<div><b>板书设计：</b><pre class='board-pre'>"+esc(active.boardNote)+"</pre></div>":"")
+      +(active.homework?"<div><b>课后练习：</b>"+esc(active.homework)+"</div>":"");
   }
   const hasLoop=loopA!=null&&loopB!=null;
   document.getElementById("btnClearLoop").hidden=!hasLoop;
@@ -323,14 +336,14 @@ function renderList(filter){
   PACK.songs.filter(s=>!kw||(s.title+s.bookTitle+s.sourceTag).toLowerCase().includes(kw)).forEach(s=>{
     const b=document.createElement("button"); b.type="button";
     b.className="song-btn"+(active&&active.id===s.id?" is-active":"");
-    b.innerHTML="<strong><span>"+s.title+"</span><span class='tag"+(s.sourceTag==="自建校歌"?" is-custom":"")+"'>"+s.sourceTag+"</span></strong><small>"+s.bookTitle+" · "+s.melody.key+" · "+s.melody.meter+"</small>";
+    b.innerHTML="<strong><span>"+esc(s.title)+"</span><span class='tag"+(s.sourceTag==="自建校歌"?" is-custom":"")+"'>"+esc(s.sourceTag)+"</span></strong><small>"+esc(s.bookTitle)+" · "+esc(s.melody.key)+" · "+esc(s.melody.meter)+"</small>";
     b.onclick=()=>{ stopPlay(); active=s; loopA=null; loopB=null; renderList(document.getElementById("q").value); renderScore(); };
     list.appendChild(b);
   });
 }
 if(PACK.classes&&PACK.classes.length){
   const box=document.getElementById("clsBox"); box.hidden=false;
-  box.innerHTML="<h3>平行班进度（"+PACK.classes.length+" 班）</h3>"+PACK.classes.map(c=>"<div class='cls-item'><b>"+c.className+"</b> · 《"+c.workName+"》"+(c.note?"<div style='color:#68766E;font-size:11.5px'>"+c.note+"</div>":"")+"</div>").join("");
+  box.innerHTML="<h3>平行班进度（"+PACK.classes.length+" 班）</h3>"+PACK.classes.map(c=>"<div class='cls-item'><b>"+esc(c.className)+"</b> · 《"+esc(c.workName)+"》"+(c.note?"<div style='color:#68766E;font-size:11.5px'>"+esc(c.note)+"</div>":"")+"</div>").join("");
 }
 document.getElementById("q").oninput=(e)=>renderList(e.target.value);
 document.getElementById("btnPlay").onclick=()=>playing?stopPlay():startPlay(0);
@@ -351,6 +364,7 @@ window.addEventListener("keydown",(e)=>{ if((e.key==="b"||e.key==="B")&&e.target
 const cv=document.getElementById("annot"), wrap=document.getElementById("stageWrap");
 function drawAll(){
   const w=wrap.clientWidth, h=Math.max(wrap.scrollHeight,wrap.clientHeight);
+  cv.style.height=h+"px";
   if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
   const g=cv.getContext("2d"); g.clearRect(0,0,w,h); g.lineCap="round"; g.lineJoin="round"; g.strokeStyle="#C83E32"; g.lineWidth=3.5;
   strokes.forEach(s=>{ if(s.length<2) return; g.beginPath(); s.forEach((pt,i)=>i?g.lineTo(pt[0],pt[1]):g.moveTo(pt[0],pt[1])); g.stroke(); });

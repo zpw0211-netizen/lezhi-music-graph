@@ -343,17 +343,19 @@ export function CustomSongPanel() {
       </section>
 
       {presentOpen && parsed.ok && (
-        <div className={`present reflect is-score-only${annotating ? " is-annotating" : ""}`} role="dialog" aria-modal="true" aria-label={`${title} 极简讲谱大屏`}>
+        <div className={`present reflect is-score-only${annotating ? " is-annotating" : ""}`} data-stage="construct" role="dialog" aria-modal="true" aria-label={`${title} 极简讲谱大屏`}>
           <div className="present-stage-wrap">
             <main className="present-stage">
-              <div className="reflect-wide is-practice reflect-score-mode">
-                <div className="reflect-score-header">
-                  <div>
-                    <h2>{title.trim() || "自建曲目"}</h2>
-                    <small>{[subtitle, `${parsed.melody.key} · ${parsed.melody.meter} · ♩=${parsed.melody.bpm}`, note].filter(Boolean).join(" · ")}</small>
+              <div className="present-fit">
+                <div className="reflect-wide is-practice reflect-score-mode">
+                  <div className="reflect-score-header">
+                    <div>
+                      <h2>{title.trim() || "自建曲目"}</h2>
+                      <small>{[subtitle, `${parsed.melody.key} · ${parsed.melody.meter} · ♩=${parsed.melody.bpm}`, note].filter(Boolean).join(" · ")}</small>
+                    </div>
                   </div>
+                  <MelodyPlayer melody={parsed.melody} large />
                 </div>
-                <MelodyPlayer melody={parsed.melody} large />
               </div>
               <AnnotationLayer active={annotating} pen={pen} strokes={strokes} onStrokesChange={setStrokes} />
             </main>

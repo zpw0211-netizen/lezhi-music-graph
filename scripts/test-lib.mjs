@@ -1308,6 +1308,12 @@ t("U盘离线便携包：生成自包含单文件 HTML 并安全转义脚本注�
   assert.ok(html.includes("视唱") && html.includes("背唱") && html.includes("指挥图式") && html.includes("随机点名"));
   const dataMatch = html.match(/<script id="yapu-pack-data" type="application\/json">([\s\S]*?)<\/script>/);
   assert.ok(dataMatch && !dataMatch[1].includes("</script>"));
+  // 校验内嵌离线播放器 JS 语法合法，且包含停止音频清理（sessionGain/activeOscs）与 HTML 转义（esc）
+  const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(scriptMatches.length, 1);
+  const embeddedJs = scriptMatches[0][1];
+  assert.doesNotThrow(() => new Function(embeddedJs));
+  assert.ok(embeddedJs.includes("sessionGain") && embeddedJs.includes("activeOscs") && embeddedJs.includes("esc("));
   assert.ok(estimateUsbPackKb(html) >= 8);
 });
 

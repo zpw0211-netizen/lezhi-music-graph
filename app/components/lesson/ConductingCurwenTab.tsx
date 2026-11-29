@@ -211,7 +211,7 @@ export function ConductingCurwenTab({
   return (
     <div className="present-podium-body podium-conduct-wrap">
       <div className="podium-row">
-        <button type="button" className={sub === "conduct" ? "is-active" : ""} onClick={() => setSub("conduct")}>动态指挥图式</button>
+        <button type="button" className={sub === "conduct" ? "is-active" : ""} onClick={() => { stopScale(); setSub("conduct"); }}>动态指挥图式</button>
         <button type="button" className={sub === "curwen" ? "is-active" : ""} onClick={() => { setRunning(false); setSub("curwen"); }}>柯尔文手势</button>
       </div>
 
