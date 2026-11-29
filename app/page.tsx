@@ -427,10 +427,10 @@ export default function Home() {
   const renderExplorationTool = (tool: ExplorationView) => <>
     {tool === "compose" && <ComposePage />}
     {tool === "lab" && !canonicalGraph && <div className="app-view-status exploration-loading" role="status" aria-live="polite">{index.status === "error" ? "教材数据加载失败，请检查网络后刷新页面。" : "正在准备律盘…"}</div>}
-    {tool === "lab" && canonicalGraph && <LabPage books={books} stage={activeBookStage} onStageChange={persistBookStage} graph={canonicalGraph} onOpenWork={(work) => {
-      const entity = worksByTitle.get(work);
-      if (entity) openLessonPage(entity);
-      else navigate({ view: "lesson", work });
+    {tool === "lab" && canonicalGraph && <LabPage books={books} stage={activeBookStage} onStageChange={persistBookStage} graph={canonicalGraph} onOpenWork={(work, bookKey) => {
+      const entity = (bookKey ? worksByTitleAndBook.get(`${bookKey}\u0000${titleKey(work)}`) : undefined) ?? worksByTitle.get(titleKey(work));
+      if (entity) openLessonPage(entity, bookKey);
+      else navigate({ view: "lesson", ...(bookKey ? { book: bookKey } : {}), work });
     }} />}
     {tool === "ear" && <EarPage bookKeys={books.map((book) => book.key)} />}
     {tool === "rhythm" && <RhythmPage />}

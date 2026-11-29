@@ -6,9 +6,11 @@ export const PropertyFilter = memo(function PropertyFilter({ books, filters }: {
   const p = filters.properties;
   const update = (key: keyof PropertyFilters, value: string | string[]) => filters.setProperties(current => ({ ...current, [key]: value }));
   const toggle = (key: "books" | "grades" | "semesters", value: string) => update(key, p[key].includes(value) ? p[key].filter(item => item !== value) : [...p[key], value]);
+  const availableGrades = [...new Set(books.map(book => String(book.grade ?? book.key.match(/g(\d+)s\d$/)?.[1] ?? "")).filter(Boolean))].sort((a, b) => Number(a) - Number(b));
+  const gradeList = availableGrades.length ? availableGrades : ["7", "8", "9"];
   return <details className="explorer-section"><summary>属性筛选</summary>
     <div className="property-fields"><fieldset><legend>教材（可多选）</legend>{books.map(book => <label key={book.key}><input type="checkbox" checked={p.books.includes(book.key)} onChange={() => toggle("books", book.key)} />{book.title}</label>)}</fieldset>
-      <fieldset><legend>年级</legend>{["7", "8", "9"].map(grade => <label key={grade}><input type="checkbox" checked={p.grades.includes(grade)} onChange={() => toggle("grades", grade)} />{grade} 年级</label>)}</fieldset>
+      <fieldset><legend>年级</legend>{gradeList.map(grade => <label key={grade}><input type="checkbox" checked={p.grades.includes(grade)} onChange={() => toggle("grades", grade)} />{Number(grade) >= 10 ? "高中" : `${grade} 年级`}</label>)}</fieldset>
       <fieldset><legend>学期</legend>{["上册", "下册"].map(semester => <label key={semester}><input type="checkbox" checked={p.semesters.includes(semester)} onChange={() => toggle("semesters", semester)} />{semester}</label>)}</fieldset>
       <label>知识点类型<select aria-label="属性知识点类型" value={p.entityType} onChange={event => update("entityType", event.target.value)}><option value="all">全部类型</option>{SCHEMA_CATEGORIES.map(category => <option key={category.key} value={category.key}>{category.label}</option>)}</select></label>
       <label>跨册知识点<select aria-label="跨册知识点" value={p.crossBook} onChange={event => update("crossBook", event.target.value)}><option value="all">全部</option><option value="yes">至少出现于两册</option><option value="no">单册独有</option></select></label>

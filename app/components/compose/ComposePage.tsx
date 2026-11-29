@@ -317,8 +317,8 @@ export function ComposePage() {
     setMessage(storeWorks(next) ? `《${work.title}》已保存在这台电脑上。` : "这台电脑不允许保存，请截图留存作品。");
   };
 
-  const open = (work: SavedWork, shared = false) => {
-    if (hasOwnNotes && !window.confirm(shared ? `收到分享的《${work.title}》，打开它会替换现在正在写的旋律，确定吗？` : `打开《${work.title}》会替换现在正在写的旋律，确定吗？`)) return;
+  const open = (work: SavedWork, shared = false): boolean => {
+    if (hasOwnNotes && !window.confirm(shared ? `收到分享的《${work.title}》，打开它会替换现在正在写的旋律，确定吗？` : `打开《${work.title}》会替换现在正在写的旋律，确定吗？`)) return false;
     const setup = setupOf(work);
     setLevel(setup.level);
     setPitchSet(setup.pitchSet);
@@ -338,6 +338,7 @@ export function ComposePage() {
     setTask(null);
     setMessage(shared ? `这是分享来的《${work.title}》${work.author ? `（${work.author}）` : ""}，可以播放，也可以接着改。` : `已打开《${work.title}》。`);
     stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return true;
   };
 
   /** 学生扫了老师的任务码：按任务的设置重新开始，设置锁住。 */
@@ -373,7 +374,7 @@ export function ComposePage() {
       }
       const work = decodeCompose(data);
       if (!work) return;
-      openRef.current(work, true);
+      if (!openRef.current(work, true)) return;
       // 学生按任务写的作品：老师打开时也看到逐条的结果。
       const done = decodeTask(data?.t as Record<string, unknown> | undefined);
       if (done && done.meter === work.meter) {

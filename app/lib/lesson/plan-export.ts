@@ -44,7 +44,9 @@ export function planBlocks(plan: LessonPlan): PlanBlock[] {
   return out;
 }
 
-const xml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const xml = (value: string) => value
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // —— Word（.docx）：一个只存不压的 zip，里面是最小的一套 WordprocessingML ——
 const CRC_TABLE = (() => {

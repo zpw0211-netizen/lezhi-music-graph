@@ -64,8 +64,8 @@ export function compressSlideImage(file: File): Promise<string> {
         ctx.fillStyle = "#FFFFFF";
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
-        const webp = canvas.toDataURL("image/webp", 0.78);
-        resolve(webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.8));
+        // 导出 .pptx 时桌面版 PowerPoint / WPS / 希沃白板普遍不支持原生 WebP，直接压为标准 JPEG。
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
       };
       img.src = String(reader.result);
     };
@@ -167,14 +167,15 @@ export function exportClassroomSummaryPng(input: ClassroomSummaryInput): boolean
       rendered.push({ kind: "spacer" });
     } else {
       const lines = wrapLines(mctx, b.text ?? "", contentW - 150);
-      bodyHeight += Math.max(44, lines.length * 36 + 18);
+      bodyHeight += Math.max(44, lines.length * 36 + 14) + 10;
       rendered.push({ kind: "line", label: b.label, lines });
     }
   }
 
   const headerH = 192;
+  const bodyTopGap = 22;
   const footerH = 74;
-  const height = Math.max(460, headerH + bodyHeight + footerH);
+  const height = Math.max(460, headerH + bodyTopGap + bodyHeight + footerH);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;

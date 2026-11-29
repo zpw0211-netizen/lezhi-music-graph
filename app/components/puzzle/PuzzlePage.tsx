@@ -35,11 +35,15 @@ function writeSaved(patch: Saved) {
 
 // ── 播放：一串音按顺序弹出来，可以随时停。
 let stopCurrent: (() => void) | null = null;
+let playSeq = 0;
 async function playNotes(melody: Melody, notes: MelodyNote[], onEnd: () => void, onBeat?: (beat: number) => void) {
+  const token = ++playSeq;
   stopCurrent?.();
+  stopCurrent = () => { playSeq += 1; onEnd(); };
   const context = getPianoAudioContext();
   void context.resume();
   const sampler = await loadInstrumentSampler(context, "piano");
+  if (token !== playSeq) return;
   const out = context.createGain();
   out.gain.value = 0.9;
   out.connect(context.destination);

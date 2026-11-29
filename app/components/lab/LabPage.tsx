@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { bareWorkName, type BookDirectory, type CanonicalGraph } from "../../lib/app/types";
 import { StageBookPicker } from "../StageBookPicker";
-import { PUBLISHED_BOOK_SHORT_NAMES, availableBookStages, booksForStage, type BookStage } from "../../lib/app/books";
+import { EDITION, PUBLISHED_BOOK_SHORT_NAMES, availableBookStages, booksForStage, type BookStage } from "../../lib/app/books";
 import { BOOK_MELODIES, MELODIES, melodiesFor, type Melody } from "../../lib/lesson/melodies";
 
+const staffBookKey = (bookKey: string) => (EDITION.notation === "staff" && !bookKey.startsWith("wx-") ? `wx-${bookKey}` : bookKey);
 /** 各版本优先按本册查旋律，不误借其他版本同名歌的谱。 */
 const labMelodies = (name: string, bookKey?: string): Melody[] =>
-  (bookKey ? melodiesFor(bookKey, name, `《${name}》`) : (MELODIES[name] ?? MELODIES[`《${name}》`] ?? []));
+  (bookKey ? melodiesFor(staffBookKey(bookKey), name, `《${name}》`) : (MELODIES[name] ?? MELODIES[`《${name}》`] ?? []));
 import { getPianoAudioContext, loadPianoSampler, playPianoSample, type PianoSampler } from "../../lib/lesson/piano-sampler";
 import { MELODY_PLAYBACK_STARTED, VOCAL_PLAYBACK_STARTED } from "../../lib/lesson/recordings";
 import { MelodyPlayer } from "../lesson/MelodyPlayer";
@@ -514,7 +515,7 @@ export function LabPage({ graph, books, stage, onStageChange, onOpenWork }: {
     const fromScores: typeof labelled = [];
     for (const book of stageBooks) {
       if (selectedBookKey && book.key !== selectedBookKey) continue;
-      for (const [name, melodies] of Object.entries(BOOK_MELODIES[book.key] ?? {})) {
+      for (const [name, melodies] of Object.entries(BOOK_MELODIES[staffBookKey(book.key)] ?? {})) {
         const evidence = melodies[0] && pentatonicMelodyMatch(melodies[0].bars);
         if (!evidence || seen.has(name)) continue;
         seen.add(name);

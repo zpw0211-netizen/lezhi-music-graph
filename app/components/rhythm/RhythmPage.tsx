@@ -161,7 +161,9 @@ export function RhythmPage() {
   const totalBeats = bars.length * meter.beats;
   const hasNotes = tokens.some((t) => t.sounding);
 
+  const playTokenRef = useRef(0);
   const stop = useCallback(() => {
+    playTokenRef.current += 1;
     playbackRef.current?.stop();
     playbackRef.current = null;
     cancelAnimationFrame(frameRef.current);
@@ -182,17 +184,19 @@ export function RhythmPage() {
   const start = async (kind: "listen" | "tap") => {
     if (playing) { stop(); return; }
     if (!hasNotes || audioLoading) return;
+    const token = ++playTokenRef.current;
     let audio: Awaited<ReturnType<typeof prepareRhythmAudio>>;
     setAudioLoading(true);
     setAudioError(false);
     try {
       audio = await prepareRhythmAudio();
     } catch {
-      setAudioError(true);
+      if (token === playTokenRef.current) setAudioError(true);
       return;
     } finally {
-      setAudioLoading(false);
+      if (token === playTokenRef.current) setAudioLoading(false);
     }
+    if (token !== playTokenRef.current) return;
     const tapRun = kind === "tap";
     tapsRef.current = [];
     setResult(null);

@@ -153,8 +153,9 @@ export function ReflectivePresent({
     // 旧设置只保存作品编号，同名作品在哪册改过要由老师确认。
     return { saved: saved ?? {}, legacy: saved ? null : readSaved(STORAGE_PREFIX + workId) };
   });
-  const update = useCallback((patch: Partial<Saved>) => setSettings(({ saved }) => {
-    const next = { ...saved, ...patch };
+  const update = useCallback((patch: Partial<Saved> | ((current: Saved) => Partial<Saved>)) => setSettings(({ saved }) => {
+    const resolved = typeof patch === "function" ? patch(saved) : patch;
+    const next = { ...saved, ...resolved };
     writeSaved(storageKey, next);
     return { saved: next, legacy: null };
   }), [storageKey]);
@@ -581,16 +582,18 @@ export function ReflectivePresent({
   ];
 
   const updateCustomSlide = (id: string, patch: Partial<CustomSlide>) => {
-    const nextList = (saved.customSlides ?? []).map((item) => (item.id === id ? { ...item, ...patch } : item));
-    update({ customSlides: nextList });
+    update((current) => ({
+      customSlides: (current.customSlides ?? []).map((item) => (item.id === id ? { ...item, ...patch } : item)),
+    }));
   };
   const deleteCustomSlide = (id: string) => {
     const key = `custom-${id}`;
-    update({
-      customSlides: (saved.customSlides ?? []).filter((item) => item.id !== id),
-      order: (saved.order ?? []).filter((k) => k !== key),
-      hidden: (saved.hidden ?? []).filter((k) => k !== key),
-    });
+    update((current) => ({
+      customSlides: (current.customSlides ?? []).filter((item) => item.id !== id),
+      order: (current.order ?? []).filter((k) => k !== key),
+      hidden: (current.hidden ?? []).filter((k) => k !== key),
+    }));
+    setPosition(({ slide, step }) => ({ slide: Math.max(0, Math.min(slide, Math.max(0, countsRef.current.length - 2))), step: Math.min(step, 0) }));
   };
   const openCustomImagePicker = (id: string) => {
     customImageTargetId.current = id;
@@ -715,11 +718,13 @@ export function ReflectivePresent({
   useEffect(() => { countsRef.current = slideSteps; });
   const forward = useCallback(() => setPosition(({ slide, step }) => {
     const counts = countsRef.current;
-    return step + 1 < (counts[slide] ?? 1) ? { slide, step: step + 1 } : slide + 1 < counts.length ? { slide: slide + 1, step: 0 } : { slide, step };
+    const cur = Math.min(slide, Math.max(0, counts.length - 1));
+    return step + 1 < (counts[cur] ?? 1) ? { slide: cur, step: step + 1 } : cur + 1 < counts.length ? { slide: cur + 1, step: 0 } : { slide: cur, step };
   }), []);
   const back = useCallback(() => setPosition(({ slide, step }) => {
     const counts = countsRef.current;
-    return step > 0 ? { slide, step: step - 1 } : slide > 0 ? { slide: slide - 1, step: Math.max(0, (counts[slide - 1] ?? 1) - 1) } : { slide, step };
+    const cur = Math.min(slide, Math.max(0, counts.length - 1));
+    return step > 0 ? { slide: cur, step: step - 1 } : cur > 0 ? { slide: cur - 1, step: Math.max(0, (counts[cur - 1] ?? 1) - 1) } : { slide: cur, step };
   }), []);
   const goTo = useCallback((index: number) => setPosition({ slide: index, step: 0 }), []);
   const setModel = (next: Model) => {

@@ -38,11 +38,17 @@ const aiApi = {
       if (!request.headers.get("content-type")?.includes("application/json")) return json({ ok: false, message: "JSON required" }, 415);
       const text = await request.text();
       if (text.length > 20000) return json({ ok: false, message: "Request too large" }, 413);
-      const body = JSON.parse(text) as { question?: unknown; history?: unknown; mode?: unknown };
+      let parsed: unknown;
+      try { parsed = JSON.parse(text); } catch { return json({ ok: false, message: "请求格式错误" }, 400); }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json({ ok: false, message: "请求格式错误" }, 400);
+      const body = parsed as { question?: unknown; history?: unknown; mode?: unknown; edition?: unknown };
       if (typeof body.question !== "string" || !body.question.trim() || body.question.length > 1000) return json({ ok: false, message: "问题需要 1–1000 个字符" }, 400);
       const history: Turn[] = (Array.isArray(body.history) ? body.history : []).slice(-6).filter((turn): turn is Turn => !!turn && typeof turn.question === "string" && typeof turn.answer === "string" && Array.isArray(turn.resolvedEntities)).map(turn => ({ question: turn.question.slice(0, 1000), answer: turn.answer.slice(0, 2000), resolvedEntities: turn.resolvedEntities.filter((id: unknown): id is string => typeof id === "string").slice(0, 4) }));
       // Source URLs are server-owned. Never accept client facts, evidence, or data URLs.
-      const base = env.GRAPH_DATA_URL.replace(/\/$/, "");
+      const ALLOWED_EDITIONS = new Set(["renyin", "renyin-staff", "renjiao", "renjiao-staff", "xiangyi", "huacheng", "sushao", "gaozhong"]);
+      const defaultBase = env.GRAPH_DATA_URL.replace(/\/$/, "");
+      const editionKey = typeof body.edition === "string" && ALLOWED_EDITIONS.has(body.edition) ? body.edition : null;
+      const base = editionKey ? `${new URL(defaultBase).origin}/${editionKey}/data` : defaultBase;
       const validation = await cachedGraphValidation(`${base}/graph-index.json`);
       if (!validation.ok) {
         console.error("[ai-api] graph index validation failed:", validation.reason);

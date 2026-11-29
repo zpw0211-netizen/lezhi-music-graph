@@ -41,8 +41,9 @@ Deno.serve(async request => {
     if (!allowed) return respond({ error: "Please try again later" }, 429);
     let email: string | undefined;
     let phone: string | undefined;
+    const compactPhone = identifier.replace(/[\s()-]/g, "");
     if (identifier.includes("@")) email = identifier;
-    else if (/^(\+?[1-9]\d{7,14})$/.test(identifier)) phone = /^1[3-9]\d{9}$/.test(identifier) ? `+86${identifier}` : identifier;
+    else if (/^(\+?[1-9]\d{7,14})$/.test(compactPhone)) phone = /^1[3-9]\d{9}$/.test(compactPhone) ? `+86${compactPhone}` : compactPhone;
     else if (/^[a-z0-9_]{3,24}$/.test(identifier)) {
       const { data: profile } = await admin.from("yapu_profiles").select("id").eq("username", identifier).maybeSingle();
       if (profile) {

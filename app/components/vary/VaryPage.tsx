@@ -113,8 +113,9 @@ export function VaryPage() {
     try { window.localStorage.setItem(STORE, JSON.stringify({ themeId, recipe, b: sectionB, a2: sectionA2, bass, ...(tempo ? { tempo } : {}), ...(custom ? { custom } : {}) } satisfies Saved)); } catch { /* storage may be unavailable */ }
   }, [themeId, recipe, sectionB, sectionA2, custom, bass, tempo]);
 
-  const stop = useCallback(() => { stopRef.current?.(); stopRef.current = null; setPlayingIndex(null); }, []);
-  useEffect(() => () => { stopRef.current?.(); }, []);
+  const playTokenRef = useRef(0);
+  const stop = useCallback(() => { playTokenRef.current += 1; stopRef.current?.(); stopRef.current = null; setPlayingIndex(null); }, []);
+  useEffect(() => () => { playTokenRef.current += 1; stopRef.current?.(); }, []);
 
   const theme = themes.find((item) => item.id === themeId) ?? themes[0];
   useEffect(() => { busyRef.current = Boolean(sectionB) || recipe.length > 0; });
@@ -171,9 +172,11 @@ export function VaryPage() {
     if (playingIndex !== null) { stop(); return; }
     if (!tuneB) return;
     const pieces: Tune[] = [theme, tuneB, tuneA2];
+    const token = ++playTokenRef.current;
     const context = getPianoAudioContext();
     void context.resume();
     const sampler = await loadInstrumentSampler(context, "piano");
+    if (token !== playTokenRef.current) return;
     const out = context.createGain();
     out.gain.value = 0.9;
     out.connect(context.destination);

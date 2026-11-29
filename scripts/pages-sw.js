@@ -21,12 +21,17 @@ const fresh = (url) => fetch(url, { cache: "no-cache" }).then((response) => {
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(APP_CACHE);
-    const page = await fresh(INDEX);
-    const html = await page.clone().text();
-    const assets = [...new Set([...html.matchAll(/(?:href|src)="([^"]*\/_next\/static\/[^"]+)"/g)].map((match) => match[1]))];
-    await cache.put(INDEX, page);
-    await Promise.all([GRAPH, BOOKS, ...assets].map(async (url) => cache.put(url, await fresh(url))));
-    await self.skipWaiting();
+    try {
+      const page = await fresh(INDEX);
+      const html = await page.clone().text();
+      const assets = [...new Set([...html.matchAll(/(?:href|src)="([^"]*\/_next\/static\/[^"]+)"/g)].map((match) => match[1]))];
+      await cache.put(INDEX, page);
+      await Promise.all([GRAPH, BOOKS, ...assets].map(async (url) => cache.put(url, await fresh(url))));
+      await self.skipWaiting();
+    } catch (error) {
+      await caches.delete(APP_CACHE);
+      throw error;
+    }
   })());
 });
 

@@ -155,8 +155,9 @@ export function BeatPage() {
   const totalBeats = barCount * meter.beats;
   const fits = (ids: string[]) => packBars(ids, meter).length <= barCount;
 
-  const stop = useCallback(() => { stopRef.current?.(); stopRef.current = null; setPlaying(false); setActiveKeys({}); }, []);
-  useEffect(() => () => { stopRef.current?.(); }, []);
+  const playTokenRef = useRef(0);
+  const stop = useCallback(() => { playTokenRef.current += 1; stopRef.current?.(); stopRef.current = null; setPlaying(false); setActiveKeys({}); }, []);
+  useEffect(() => () => { playTokenRef.current += 1; stopRef.current?.(); }, []);
 
   const changeVoices = (next: Voice[]) => { stop(); setVoices(next); };
   const updateVoice = (id: number, patch: Partial<Voice>) => changeVoices(voices.map((voice) => (voice.id === id ? { ...voice, ...patch } : voice)));
@@ -247,9 +248,11 @@ export function BeatPage() {
     const sounding = scores.filter((item) => !item.voice.muted && item.voice.ids.length);
     if (!sounding.length) { setMessage("先给一件乐器排上节奏，再播放。"); return; }
     setMessage("");
+    const token = ++playTokenRef.current;
     const context = getPianoAudioContext();
     void context.resume();
     await loadPercussionStrokes(context);
+    if (token !== playTokenRef.current) return;
     const master = context.createGain();
     master.gain.value = 1;
     master.connect(softOutput(context));

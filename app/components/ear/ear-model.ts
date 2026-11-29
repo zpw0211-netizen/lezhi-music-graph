@@ -256,15 +256,13 @@ export function modeClipsFromMelodies(entries: Array<{ title: string; melody: Me
     }
     const notes: SoundNote[] = [];
     let at = 0;
-    let tied = false;
     for (const note of melody.bars.slice(from).flat()) {
       if (note.d > 0 && note.d !== 9) {
         const midi = midiOf(melody, note);
         const last = notes[notes.length - 1];
-        if (tied && last && last[0] === midi) last[2] += note.b;
+        if (note.tie && last && last[0] === midi) last[2] += note.b;
         else notes.push([midi, at, note.b]);
       }
-      tied = Boolean(note.tie);
       at += note.b;
     }
     if (notes.length < 5) continue;

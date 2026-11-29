@@ -38,11 +38,15 @@ export function validateGraphActions(input: unknown, graph: RagGraph): { valid: 
 }
 
 export function bookKeysForQuestion(question: string, graph: RagGraph) {
-  const grade = /七[至到]九|7[至到-]9/.test(question) ? undefined : /([七八九789])年级/.exec(question)?.[1];
-  const gradeNumber = grade ? ({ 七: "7", 八: "8", 九: "9" }[grade] ?? grade) : null;
+  const grade = /[一七][至到][六九]|[17][至到-][69]/.test(question) ? undefined : /([一二三四五六七八九1-9])年级/.exec(question)?.[1];
+  const gradeMap: Record<string, string> = { 一: "1", 二: "2", 三: "3", 四: "4", 五: "5", 六: "6", 七: "7", 八: "8", 九: "9" };
+  const gradeNumber = grade ? (gradeMap[grade] ?? grade) : null;
   const semester = /上册|下册/.exec(question)?.[0];
   if (!gradeNumber && !semester) return [];
-  return graph.books.filter(book => (!gradeNumber || book.key[1] === gradeNumber) && (!semester || book.key.endsWith(semester === "上册" ? "1" : "2"))).map(book => book.key);
+  return graph.books.filter(book => {
+    const bookGrade = book.key.match(/g(\d)s\d$/)?.[1];
+    return (!gradeNumber || bookGrade === gradeNumber) && (!semester || book.key.endsWith(semester === "上册" ? "1" : "2"));
+  }).map(book => book.key);
 }
 
 export function planGraphQuery(question: string, graph: RagGraph) {

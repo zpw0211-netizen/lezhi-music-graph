@@ -14,7 +14,7 @@ export type FilterBook = { key: string; title: string; grade?: number; semester?
 export type FilterEntity = GraphEntity & { confidence?: number };
 
 export function filterGraphEntities(entities: FilterEntity[], relationships: GraphRelationship[], books: FilterBook[], properties: PropertyFilters, evidenceIds: Set<string> | null, focusedIds: string[] | null) {
-  const allowedBooks = new Set(books.filter(book => (!properties.books.length || properties.books.includes(book.key)) && (!properties.grades.length || properties.grades.includes(String(book.grade ?? Number(book.key[1])))) && (!properties.semesters.length || properties.semesters.includes(book.semester ?? (book.key.endsWith("1") ? "上册" : "下册")))).map(book => book.key));
+  const allowedBooks = new Set(books.filter(book => (!properties.books.length || properties.books.includes(book.key)) && (!properties.grades.length || properties.grades.includes(String(book.grade ?? book.key.match(/g(\d+)s\d$/)?.[1] ?? ""))) && (!properties.semesters.length || properties.semesters.includes(book.semester ?? (book.key.endsWith("1") ? "上册" : "下册")))).map(book => book.key));
   const hasBookFilter = properties.books.length || properties.grades.length || properties.semesters.length;
   const focus = focusedIds ? new Set(focusedIds) : null;
   const term = properties.keyword.trim().toLowerCase();

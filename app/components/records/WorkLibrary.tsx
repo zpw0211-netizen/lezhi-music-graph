@@ -1021,7 +1021,7 @@ export function WorkLibrary({
                   </li>;
                 })}</ol>
                 <div className="records-end-actions">
-                  {nextBook && onOpenBook && <button className="records-cover-start" onClick={() => onOpenBook(nextBook.key)} type="button">下一册：{nextBook.title.replace(/^人音版/, "")}{chevron("right")}</button>}
+                  {nextBook && onOpenBook && <button className="records-cover-start" onClick={() => onOpenBook(nextBook.key)} type="button">下一册：{stripEditionPrefix(nextBook.title)}{chevron("right")}</button>}
                   <button className="records-end-again" onClick={() => goToPage(0)} type="button">回到封面</button>
                 </div>
               </div>

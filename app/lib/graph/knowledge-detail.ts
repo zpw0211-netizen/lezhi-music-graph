@@ -30,7 +30,7 @@ export function loadKnowledgeDetail(basePath: string, id: string) {
   const existing = detailCache.get(url);
   if (existing) return existing;
   const request = fetch(url).then(async response => {
-    if (!response.ok) return null;
+    if (!response.ok) { detailCache.delete(url); return null; }
     const value = await response.json() as KnowledgeDetail;
     return value.entity?.id === id && Array.isArray(value.relationships) && Array.isArray(value.occurrences) ? value : null;
   }).catch(() => { detailCache.delete(url); return null; });

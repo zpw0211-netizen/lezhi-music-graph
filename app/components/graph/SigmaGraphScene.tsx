@@ -728,7 +728,8 @@ function SigmaGraphSceneInner<E extends GraphEntity>({
   }, [nodes, relationships]);
   useEffect(() => {
     for (const node of nodes) {
-      const point = draggedPositions[`${sceneKey}-${node.entity.id}`] ?? node;
+      const point = draggedPositions[`${sceneKey}-${node.entity.id}`];
+      if (!point) continue;
       if (graph.getNodeAttribute(node.entity.id, "x") !== point.x || graph.getNodeAttribute(node.entity.id, "y") !== point.y)
         graph.mergeNodeAttributes(node.entity.id, { x: point.x, y: point.y });
     }

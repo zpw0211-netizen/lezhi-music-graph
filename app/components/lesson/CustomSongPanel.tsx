@@ -337,7 +337,12 @@ export function CustomSongPanel() {
             {parsed.warnings.length > 0 && (
               <p className="wb-song-warn">{parsed.warnings.join(" ")}</p>
             )}
-            <MelodyPlayer melody={parsed.melody} />
+            {!presentOpen && (
+              <MelodyPlayer
+                key={`preview:${activeId ?? "new"}:${parsed.melody.key}:${parsed.melody.meter}:${parsed.melody.bpm}:${notesText}`}
+                melody={parsed.melody}
+              />
+            )}
           </div>
         )}
       </section>
@@ -354,7 +359,11 @@ export function CustomSongPanel() {
                       <small>{[subtitle, `${parsed.melody.key} · ${parsed.melody.meter} · ♩=${parsed.melody.bpm}`, note].filter(Boolean).join(" · ")}</small>
                     </div>
                   </div>
-                  <MelodyPlayer melody={parsed.melody} large />
+                  <MelodyPlayer
+                    key={`present:${activeId ?? "new"}:${parsed.melody.key}:${parsed.melody.meter}:${parsed.melody.bpm}:${notesText}`}
+                    melody={parsed.melody}
+                    large
+                  />
                 </div>
               </div>
               <AnnotationLayer active={annotating} pen={pen} strokes={strokes} onStrokesChange={setStrokes} />

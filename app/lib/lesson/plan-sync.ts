@@ -90,7 +90,8 @@ export function buildSlideSyncFromPlan(plan: LessonPlan, nowIso = new Date().toI
 
     if (stage === "conflict" && /复听/.test(title)) {
       const qs = extractQuestions(text);
-      qs.forEach((q, index) => { edits[`r-second-${index}`] = q; });
+      const items = qs.length ? qs : extractNumberedLines(text);
+      items.forEach((q, index) => { edits[`r-second-${index}`] = q; });
       continue;
     }
 
@@ -104,7 +105,7 @@ export function buildSlideSyncFromPlan(plan: LessonPlan, nowIso = new Date().toI
       continue;
     }
 
-    if (stage === "construct" && !/表现|巩固|照顾|鼓励|分组/.test(title)) {
+    if (stage === "construct" && !/表现|巩固|照顾|鼓励|分组|展示/.test(title)) {
       const steps = extractNumberedLines(text);
       steps.forEach((step, index) => { edits[`r-learn-${index}`] = step; });
       continue;
@@ -120,8 +121,8 @@ export function buildSlideSyncFromPlan(plan: LessonPlan, nowIso = new Date().toI
       const tiers = text
         .split("\n")
         .map((line) => line.trim())
-        .filter((line) => /^(基础|提升|挑战|进阶|层次)[：:]/.test(line))
-        .map((line) => line.replace(/^(基础|提升|挑战|进阶|层次)[：:]\s*/, "").trim());
+        .filter((line) => /^(基础|提高|提升|拓展|挑战|进阶|层次)[：:]/.test(line))
+        .map((line) => line.replace(/^(基础|提高|提升|拓展|挑战|进阶|层次)[：:]\s*/, "").trim());
       tiers.forEach((task, index) => { if (task) edits[`r-create-${index}`] = task; });
     }
   }

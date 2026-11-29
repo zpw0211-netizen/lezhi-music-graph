@@ -610,13 +610,13 @@ function StaffSystem({ melody, lines, plan, start, end, width, scale, grid, curr
     flat.forEach((glyph, index) => {
       if (glyph.rest) return;
       const next = flat[index + 1];
-      const below = !glyph.up;
+      const below = glyph.up;
       const off = below ? 7 : -7;
       if (glyph.tieNext) {
-        if (next) body.push(arc(glyph.x + 4, glyph.y + off * 0.8, next.x - 4, next.y + off * 0.8, glyph.up ? true : false, `tie-${index}`));
-        else body.push(arc(glyph.x + 4, glyph.y + off * 0.8, endX - 2, glyph.y + off * 0.8, glyph.up, `tie-${index}`));
+        if (next) body.push(arc(glyph.x + 4, glyph.y + off * 0.8, next.x - 4, next.y + off * 0.8, below, `tie-${index}`));
+        else body.push(arc(glyph.x + 4, glyph.y + off * 0.8, endX - 2, glyph.y + off * 0.8, below, `tie-${index}`));
       }
-      if (index === 0 && glyph.first && glyph.note.tie) body.push(arc(header - 4, glyph.y + off * 0.8, glyph.x - 4, glyph.y + off * 0.8, glyph.up, "tie-in"));
+      if (index === 0 && glyph.first && glyph.note.tie) body.push(arc(header - 4, glyph.y + off * 0.8, glyph.x - 4, glyph.y + off * 0.8, below, "tie-in"));
     });
     for (let index = 0; index < flat.length; index += 1) {
       const glyph = flat[index];

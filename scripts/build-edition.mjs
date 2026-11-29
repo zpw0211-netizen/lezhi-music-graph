@@ -51,6 +51,7 @@ const unitArtDir = path.join(work, "public", "art", "units");
 for (const file of existsSync(unitArtDir) ? await readdir(unitArtDir) : [])
   if (primary.books.some(({ key }) => file.startsWith(`${key}-u`))) await rm(path.join(unitArtDir, file), { force: true });
 await rm(path.join(work, "public", "data", "details"), { recursive: true, force: true });
+await rm(path.join(work, "content", "textbooks"), { recursive: true, force: true });
 await cp(editionRoot, work, { recursive: true, force: true });
 await cp(
   path.join(editionRoot, "data", "research-facts.mjs"),

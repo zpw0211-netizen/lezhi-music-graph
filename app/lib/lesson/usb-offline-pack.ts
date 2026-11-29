@@ -109,7 +109,7 @@ html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:15p
 .plan-card b{color:var(--pineD)}
 .board-pre{margin:4px 0 0;padding:10px 14px;border-radius:10px;background:#23372D;color:#F4F1E6;font:15px/1.8 var(--kai);white-space:pre-wrap}
 .annot{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:10}
-.annot.is-on{pointer-events:auto;cursor:crosshair}
+.annot.is-on{pointer-events:auto;cursor:crosshair;touch-action:none}
 .float-card{position:fixed;right:20px;bottom:20px;z-index:20;width:300px;padding:14px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.97);box-shadow:0 16px 36px -14px rgba(18,40,28,.45)}
 .float-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .float-head strong{font-size:14px;color:var(--pineD)}
@@ -246,9 +246,11 @@ function startPlay(fromBar){
   sessionGain=c.createGain(); sessionGain.gain.value=1; sessionGain.connect(c.destination);
   let t=c.currentTime+0.05;
   if(document.getElementById("chkCount").checked){
+    const isEighth=/\\/8(?:\\D|$)/.test(m.meter||"");
+    const stepSec=isEighth?secPerBeat*0.5:secPerBeat;
     const beats=m.meter.startsWith("3")?3:m.meter.startsWith("2")?2:m.meter.startsWith("6")?6:4;
-    for(let i=0;i<beats;i++){ playClick(i===0,t+i*secPerBeat,sessionGain); }
-    t+=beats*secPerBeat;
+    for(let i=0;i<beats;i++){ playClick(i===0,t+i*stepSec,sessionGain); }
+    t+=beats*stepSec;
   }
   const flat=[];
   for(let bi=sBar;bi<=eBar;bi++){
@@ -304,14 +306,18 @@ function renderScore(){
     bar.forEach((note,ni)=>{
       const sp=document.createElement("span"); sp.className="note"; sp.id="n-"+bi+"-"+ni;
       const p=document.createElement("span");
-      const lines=note.b<0.35?2:note.b<0.7?1:0;
-      p.className="pitch"+(lines===2?" u2":lines===1?" u1":"");
+      let base=note.b||1;
+      if(note.triplet) base*=1.5;
+      if(note.dots===1) base/=1.5;
+      else if(note.dots===2) base/=1.75;
+      const lines=base<0.19?3:base<0.38?2:base<0.75?1:0;
+      p.className="pitch"+(lines>=2?" u2":lines===1?" u1":"");
       if(note.a){ const a=document.createElement("span"); a.className="acc"; a.textContent=note.a>0?"♯":"♭"; p.appendChild(a); }
       p.appendChild(document.createTextNode(note.d===9?"X":String(note.d)));
       if(note.o>0){ const o=document.createElement("span"); o.className="oct-hi"; o.textContent="·".repeat(note.o); p.appendChild(o); }
       if(note.o<0){ const o=document.createElement("span"); o.className="oct-lo"; o.textContent="·".repeat(-note.o); p.appendChild(o); }
-      if(note.dots){ const dt=document.createElement("span"); dt.className="dot"; dt.textContent="·"; p.appendChild(dt); }
-      const dashes=note.b>=2?Math.round(note.b)-1:0;
+      if(note.dots){ const dt=document.createElement("span"); dt.className="dot"; dt.textContent="·".repeat(note.dots); p.appendChild(dt); }
+      const dashes=note.b>=2&&!note.dots?Math.round(note.b)-1:0;
       if(dashes>0){ const ds=document.createElement("span"); ds.className="dash"; ds.textContent=" -".repeat(dashes); p.appendChild(ds); }
       sp.appendChild(p);
       const lyr=document.createElement("span"); lyr.className="lyr"+(lyricMode==="solfege"?" is-hide":"");

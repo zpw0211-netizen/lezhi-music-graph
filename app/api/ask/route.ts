@@ -35,7 +35,10 @@ export async function POST(request: Request) {
   try {
     const text = await request.text();
     if (text.length > 20000) return Response.json({ ok: false }, { status: 413 });
-    const body = JSON.parse(text) as { question?: string; history?: Turn[]; mode?: string };
+    let parsed: unknown;
+    try { parsed = JSON.parse(text); } catch { return Response.json({ ok: false }, { status: 400 }); }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return Response.json({ ok: false }, { status: 400 });
+    const body = parsed as { question?: string; history?: Turn[]; mode?: string };
     if (typeof body.question !== "string" || !body.question.trim() || body.question.length > 1000) return Response.json({ ok: false }, { status: 400 });
     const graph = await loadGraphIndex();
     const history = (Array.isArray(body.history) ? body.history : []).slice(-6).filter(turn => typeof turn?.question === "string" && typeof turn.answer === "string" && Array.isArray(turn.resolvedEntities)).map(turn => ({ question: turn.question.slice(0, 1000), answer: turn.answer.slice(0, 2000), resolvedEntities: turn.resolvedEntities.filter(id => typeof id === "string").slice(0, 4) }));

@@ -596,6 +596,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     let offset = part.offset + (from - part.leadBeats) * origBeat - VOCAL_PREROLL;
     let when = at - VOCAL_PREROLL / rate;
     if (offset < 0) { when -= offset / rate; offset = 0; }
+    const actualPreroll = Math.max(0, at - when);
     const delayMs = Math.max(0, (when - ctx.currentTime) * 1000);
     const el = new Audio(blobUrl);
     el.preload = "auto";
@@ -632,7 +633,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       if (Math.abs(el.currentTime - offset) > 0.08) seek();
       void el.play().catch(() => undefined);
       if (to != null) {
-        const durMs = Math.max(40, ((to - from) * origBeat / rate + VOCAL_PREROLL / rate) * 1000);
+        const durMs = Math.max(40, ((to - from) * origBeat / rate + actualPreroll) * 1000);
         stopTimer = window.setTimeout(() => { el.pause(); }, durMs);
       }
     };
@@ -656,7 +657,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
    * Play a part's recorded voice for melody beats [from, to) so that beat `from` sounds at `at`;
    * without `to` the recording runs to its end.
    */
-  const scheduleVocal = (ctx: AudioContext, out: AudioNode, buffer: AudioBuffer, from: number, at: number, beat: number, to?: number, part: Vocal | null = vocal) => {
+  const scheduleVocal = (ctx: AudioContext, out: AudioNode, buffer: AudioBuffer, from: number, at: number, beat: number, to?: number, part: Vocal | null = vocal, cleanups?: Array<() => void>) => {
     if (!part) return;
     let offset = part.offset + (from - part.leadBeats) * beat - VOCAL_PREROLL;
     let when = at - VOCAL_PREROLL;
@@ -674,10 +675,14 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     }
     source.connect(gain).connect(out);
     source.start(when, offset, stopAt - when);
+    cleanups?.push(() => {
+      try { source.stop(); } catch { /* already ended */ }
+      try { source.disconnect(); gain.disconnect(); } catch { /* ignore */ }
+    });
   };
 
   /** Schedule notes [from, to) of one voice from time t0; returns each note's start time and the end. */
-  const scheduleRange = (ctx: AudioContext, master: AudioNode, sampler: InstrumentSampler | null, voice: number, from: number, to: number, t0: number, beat: number, levelScale = 1, voiced = false) => {
+  const scheduleRange = (ctx: AudioContext, master: AudioNode, sampler: InstrumentSampler | null, voice: number, from: number, to: number, t0: number, beat: number, levelScale = 1, voiced = false, cleanups?: Array<() => void>) => {
     const notes = flats[voice];
     const times: number[] = [];
     let t = t0;
@@ -707,13 +712,16 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
             gain.gain.exponentialRampToValueAtTime(0.0001, t + length * 0.96);
             osc.connect(gain).connect(master);
             osc.start(t); osc.stop(t + length);
+            cleanups?.push(() => { try { osc.stop(); } catch {} try { osc.disconnect(); gain.disconnect(); } catch {} });
           }
         } else if (choirMode && partColorsRef.current?.[voice] && choirSamplers.current[partColorsRef.current[voice]!.timbre]) {
           const color = partColorsRef.current[voice]!;
-          playInstrumentSample(ctx, color.timbre, choirSamplers.current[color.timbre]!, midiOf(melody, note) + pitchShift, t, length, master, (color.level ?? 1) * levelScale);
+          const handle = playInstrumentSample(ctx, color.timbre, choirSamplers.current[color.timbre]!, midiOf(melody, note) + pitchShift, t, length, master, (color.level ?? 1) * levelScale);
+          if (handle) cleanups?.push(() => { try { handle.stop(); } catch {} });
         } else if (sampler) {
           const level = (voice === 0 ? 1 : voice === 1 ? 0.7 : 0.58) * levelScale;
-          playInstrumentSample(ctx, sampleInstrument, sampler, midiOf(melody, note) + pitchShift, t, length, master, level);
+          const handle = playInstrumentSample(ctx, sampleInstrument, sampler, midiOf(melody, note) + pitchShift, t, length, master, level);
+          if (handle) cleanups?.push(() => { try { handle.stop(); } catch {} });
         } else {
           const frequency = 440 * Math.pow(2, (midiOf(melody, note) + pitchShift - 69) / 12);
           const timbre = TIMBRES[voice] ?? TIMBRES[2];
@@ -727,6 +735,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
             gain.gain.exponentialRampToValueAtTime(0.0001, t + length * 0.96);
             osc.connect(gain).connect(master);
             osc.start(t); osc.stop(t + length);
+            cleanups?.push(() => { try { osc.stop(); } catch {} try { osc.disconnect(); gain.disconnect(); } catch {} });
           }
         }
       }
@@ -796,7 +805,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
           } else if (note.at < startBeat - 1e-6 || note.at >= endBeat - 1e-6) {
             continue;
           }
-          playInstrumentSample(ctx, "piano", sampler, note.midi + pitchShift, start + (note.at - startBeat) * beat, note.length * beat, accOut, note.level);
+          const accHandle = playInstrumentSample(ctx, "piano", sampler, note.midi + pitchShift, start + (note.at - startBeat) * beat, note.length * beat, accOut, note.level);
+          if (accHandle) cleanups.push(() => { try { accHandle.stop(); } catch {} });
         }
       }
       const outs = lines.map((_, part) => {
@@ -819,7 +829,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
           return notes.slice(from, to).map((note) => { const at = t; t += note.b * beat; end = Math.max(end, t); return at; });
         }
         const partVoiced = Boolean(voices[part] || (slowVocal && voiceUrls[part]));
-        const scheduled = scheduleRange(ctx, outs[part], sampler, part, from, to, start, beat, 1, partVoiced);
+        const scheduled = scheduleRange(ctx, outs[part], sampler, part, from, to, start, beat, 1, partVoiced, cleanups);
         end = Math.max(end, scheduled.end);
         return scheduled.times;
       });
@@ -829,7 +839,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
         });
       } else {
         voices.forEach((buffer, part) => {
-          if (buffer && on(part)) scheduleVocal(ctx, outs[part], buffer, startBeat, start, beat, isFullEnd && !shouldLoop ? undefined : endBeat, vocals[part]);
+          if (buffer && on(part)) scheduleVocal(ctx, outs[part], buffer, startBeat, start, beat, isFullEnd && !shouldLoop ? undefined : endBeat, vocals[part], cleanups);
         });
       }
       if (acc && isFullEnd && !shouldLoop) end += 1.2;
@@ -911,9 +921,9 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       const phrase = phrases[p];
       let lastListen: Segment | null = null;
       for (let round = 0; round < listenTimes; round += 1) {
-        const scheduled = scheduleRange(ctx, master, sampler, 0, phrase.startNote, phrase.endNote, t, beat, 1, Boolean(voice || slowVocal));
+        const scheduled = scheduleRange(ctx, master, sampler, 0, phrase.startNote, phrase.endNote, t, beat, 1, Boolean(voice || slowVocal), followCleanups);
         if (slowVocal && voiceUrl) scheduleSlowVocal(ctx, voiceUrl, phrase.startBeat, t, vocalRate, phrase.endBeat, vocal, followCleanups);
-        else if (voice) scheduleVocal(ctx, master, voice, phrase.startBeat, t, beat, phrase.endBeat);
+        else if (voice) scheduleVocal(ctx, master, voice, phrase.startBeat, t, beat, phrase.endBeat, vocal, followCleanups);
         lastListen = { phrase: p, kind: "listen", t0: t, t1: scheduled.end, times: scheduled.times };
         segments.push(lastListen);
         t = scheduled.end;
@@ -927,7 +937,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
         if (offset >= 0) {
           const index = phrase.startNote + offset;
           const cueLength = Math.min(0.45, beat * 0.6);
-          scheduleRange(ctx, master, sampler, 0, index, index + 1, singStart - cueLength - 0.05, cueLength / flats[0][index].b, 0.32);
+          scheduleRange(ctx, master, sampler, 0, index, index + 1, singStart - cueLength - 0.05, cueLength / flats[0][index].b, 0.32, false, followCleanups);
         }
       }
       if (singClick) {
@@ -940,6 +950,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
           gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
           osc.connect(gain).connect(master);
           osc.start(at); osc.stop(at + 0.08);
+          followCleanups.push(() => { try { osc.stop(); } catch {} try { osc.disconnect(); gain.disconnect(); } catch {} });
         }
       }
       segments.push({ phrase: p, kind: "sing", t0: singStart, t1: singEnd, times: singTimes });

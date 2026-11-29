@@ -52,6 +52,7 @@ export async function prepareLessonOffline(
   const cache = typeof window !== "undefined" && "caches" in window
     ? await window.caches.open(OFFLINE_CACHE_NAME).catch(() => null)
     : null;
+  if (!cache) return { cached: 0, total, failed: total };
 
   const CONCURRENCY = 6;
   let cursor = 0;
