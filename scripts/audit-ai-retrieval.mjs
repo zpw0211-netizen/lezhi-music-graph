@@ -28,6 +28,12 @@ assert.deepEqual(questionEdition("花城出版社的教材有哪些合唱曲目�
   { kind: "switch", key: "huacheng", label: "花城版", path: "/huacheng/" });
 assert.deepEqual(questionEdition("花城版八上有哪些 2/4 拍的作品？", "huacheng"), { kind: "current", explicit: true });
 assert.equal(questionEdition("花城版五线谱八上有哪些作品？", "huacheng").kind, "clarify");
+assert.deepEqual(questionEdition("苏少版一上有哪些作品？", "renyin"),
+  { kind: "switch", key: "sushao", label: "苏少版", path: "/sushao/" });
+assert.deepEqual(questionEdition("江苏凤凰少年儿童出版社的教材有哪些歌曲？", "huacheng"),
+  { kind: "switch", key: "sushao", label: "苏少版", path: "/sushao/" });
+assert.deepEqual(questionEdition("苏少版二下有哪些 2/4 拍的作品？", "sushao"), { kind: "current", explicit: true });
+assert.equal(questionEdition("苏少版五线谱一上有哪些作品？", "sushao").kind, "clarify");
 assert.deepEqual(questionEdition("高中版必修有哪些作品？", "renyin"),
   { kind: "switch", key: "gaozhong", label: "高中版", path: "/gaozhong/" });
 assert.deepEqual(questionEdition("人音版必修有哪些作品？", "gaozhong"), { kind: "current", explicit: true });

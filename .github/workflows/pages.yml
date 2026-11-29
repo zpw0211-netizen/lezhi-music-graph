@@ -58,7 +58,7 @@ jobs:
   #   人音版 (/renyin/) and the entry page (yapu.studio/) come from the main app.
   #   The other editions are built from editions/<name> on top of the same code (scripts/build-edition.mjs).
   #   Repository variables take editions off the site: PUBLISH_RENJIAO (人教版 and 人教版五线谱),
-  #   PUBLISH_STAFF (both 五线谱 editions), PUBLISH_XIANGYI (湘艺版), PUBLISH_GAOZHONG (高中音乐教材), PUBLISH_HUACHENG (花城版) set to "false".
+  #   PUBLISH_STAFF (both 五线谱 editions), PUBLISH_XIANGYI (湘艺版), PUBLISH_GAOZHONG (高中音乐教材), PUBLISH_HUACHENG (花城版), PUBLISH_SUSHAO (苏少版) set to "false".
   build:
     runs-on: ubuntu-latest
     strategy:
@@ -79,6 +79,8 @@ jobs:
             enabled: ${{ vars.PUBLISH_GAOZHONG != 'false' }}
           - site: huacheng
             enabled: ${{ vars.PUBLISH_HUACHENG != 'false' }}
+          - site: sushao
+            enabled: ${{ vars.PUBLISH_SUSHAO != 'false' }}
     steps:
       - name: Checkout
         if: ${{ format('{0}', matrix.enabled) == 'true' }}

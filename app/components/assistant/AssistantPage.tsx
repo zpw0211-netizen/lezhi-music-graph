@@ -79,6 +79,22 @@ export const SAMPLE_QUESTIONS_BY_EDITION: Record<string, SampleQuestionSet> = {
       { q: "备课：哪些作品可以用来讲进行曲？", tag: "备课专题 · 进行曲", hint: `${EDITION.label}音乐体裁 · 教学选曲与曲目推荐` },
     ],
   },
+  sushao: {
+    student: [
+      { q: "《中华人民共和国国歌》是谁写的？", tag: "词曲作者 · 国歌", hint: `${EDITION.label}一年级上册 / 二年级下册 · 田汉作词、聂耳作曲` },
+      { q: "《快乐的音乐娃》是谁写的？", tag: "作品解读 · 词曲作者", hint: `${EDITION.label}一年级上册 · 第1单元 快乐音乐娃` },
+      { q: "《小小雨点》是谁作曲的？", tag: "作品解读 · 词曲作者", hint: `${EDITION.label}一年级下册 · 第1单元 小苗盼春天` },
+      { q: "《摇篮曲（舒伯特）》是谁作曲的？", tag: "作品解读 · 作曲家", hint: `${EDITION.label}二年级上册 · 舒伯特经典摇篮曲` },
+      { q: "《在钟表店里（选段）》是谁作曲的？", tag: "作品解读 · 器乐曲", hint: `${EDITION.label}二年级下册 · 第2单元 时钟嘀嗒响` },
+    ],
+    teacher: [
+      { q: "快乐音乐娃单元有哪些作品？", tag: "单元备课 · 单元曲目", hint: `${EDITION.label}一年级上册 · 第1单元收录全部曲目` },
+      { q: "向国歌致敬单元有哪些作品？", tag: "单元备课 · 单元曲目", hint: `${EDITION.label}二年级下册 · 第1单元收录全部曲目` },
+      { q: "时钟嘀嗒响单元有哪些作品？", tag: "单元备课 · 单元曲目", hint: `${EDITION.label}二年级下册 · 第2单元收录全部曲目` },
+      { q: "小苗盼春天单元有哪些作品？", tag: "单元备课 · 单元曲目", hint: `${EDITION.label}一年级下册 · 第1单元收录全部曲目` },
+      { q: "哪些作品的曲作者是苏音？", tag: "按作者选曲 · 作曲家", hint: `${EDITION.label}一至二年级 · 作品名录` },
+    ],
+  },
   gaozhong: {
     student: [
       { q: "《不忘初心》是谁写的？", tag: "作品鉴赏 · 词曲作者", hint: "高中必修1《音乐鉴赏》· 序篇 不忘初心" },

@@ -21,6 +21,7 @@ const EDITION_OPTIONS = [
   { key: "renjiao-staff", short: "人教·五线谱", label: "人教版 · 五线谱", href: "/renjiao-staff/" },
   { key: "xiangyi", short: "湘艺·简谱", label: "湘艺版 · 简谱", href: "/xiangyi/" },
   { key: "huacheng", short: "花城·简谱", label: "花城版 · 简谱", href: "/huacheng/" },
+  { key: "sushao", short: "苏少·简谱", label: "苏少版 · 简谱", href: "/sushao/" },
   { key: "gaozhong", short: "高中教材", label: "高中音乐教材", href: "/gaozhong/" },
 ] as const;
 

@@ -11,6 +11,7 @@ const SOURCES = [
   ["renjiao", "editions/renjiao/content/textbooks"],
   ["xiangyi", "editions/xiangyi/content/textbooks"],
   ["huacheng", "editions/huacheng/content/textbooks"],
+  ["sushao", "editions/sushao/content/textbooks"],
   ["gaozhong", "editions/gaozhong/content/textbooks"],
 ];
 // 和 kmap.ts 保持一致。
