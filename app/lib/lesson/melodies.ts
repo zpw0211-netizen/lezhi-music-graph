@@ -97,8 +97,10 @@ import SS_G3S1 from "./melodies-ss-g3s1";
 import SS_G3S2 from "./melodies-ss-g3s2";
 import SS_G4S1 from "./melodies-ss-g4s1";
 import SS_G5S1 from "./melodies-ss-g5s1";
+import SS_G6S1 from "./melodies-ss-g6s1";
 import SS_G7S1 from "./melodies-ss-g7s1";
 import SS_G7S2 from "./melodies-ss-g7s2";
+import SS_G8S1 from "./melodies-ss-g8s1";
 import { DRAFT_MELODIES } from "./melodies-draft";
 import { STAFF_KEYS } from "./staff-key-data";
 import { STAFF_PLACEMENT } from "./staff-placement-data";
@@ -137,7 +139,7 @@ const HS_BOOKS: Array<[string, Record<string, Melody[]>]> = ([["hs-m1", HS_M1], 
 // 花城版各册自己的转写，同样按册分开存放，键去掉《》。
 const HC_BOOKS: Array<[string, Record<string, Melody[]>]> = ([["hc-g1s1", HC_G1S1], ["hc-g1s2", HC_G1S2], ["hc-g2s1", HC_G2S1], ["hc-g2s2", HC_G2S2], ["hc-g3s1", HC_G3S1], ["hc-g3s2", HC_G3S2], ["hc-g4s1", HC_G4S1], ["hc-g5s1", HC_G5S1], ["hc-g6s1", HC_G6S1], ["hc-g7s1", HC_G7S1], ["hc-g7s2", HC_G7S2], ["hc-g8s1", HC_G8S1], ["hc-g8s2", HC_G8S2], ["hc-g9s1", HC_G9S1]] as Array<[string, Record<string, Melody[]>]>).map(([key, book]) => [key, pepKeys(book)]);
 // 苏少版各册自己的转写，同样按册分开存放，键去掉《》。
-const SS_BOOKS: Array<[string, Record<string, Melody[]>]> = ([["ss-g1s1", SS_G1S1], ["ss-g1s2", SS_G1S2], ["ss-g2s1", SS_G2S1], ["ss-g2s2", SS_G2S2], ["ss-g3s1", SS_G3S1], ["ss-g3s2", SS_G3S2], ["ss-g4s1", SS_G4S1], ["ss-g5s1", SS_G5S1], ["ss-g7s1", SS_G7S1], ["ss-g7s2", SS_G7S2]] as Array<[string, Record<string, Melody[]>]>).map(([key, book]) => [key, pepKeys(book)]);
+const SS_BOOKS: Array<[string, Record<string, Melody[]>]> = ([["ss-g1s1", SS_G1S1], ["ss-g1s2", SS_G1S2], ["ss-g2s1", SS_G2S1], ["ss-g2s2", SS_G2S2], ["ss-g3s1", SS_G3S1], ["ss-g3s2", SS_G3S2], ["ss-g4s1", SS_G4S1], ["ss-g5s1", SS_G5S1], ["ss-g6s1", SS_G6S1], ["ss-g7s1", SS_G7S1], ["ss-g7s2", SS_G7S2], ["ss-g8s1", SS_G8S1]] as Array<[string, Record<string, Melody[]>]>).map(([key, book]) => [key, pepKeys(book)]);
 const SS_MELODY_ALIASES: Record<string, Record<string, string | string[]>> = {
   "ss-g1s1": {
     "祖国，祖国我们爱你": "祖国，我们爱你",
@@ -202,6 +204,9 @@ const NO_MELODY_REASONS: Record<string, Record<string, string>> = {
   },
   "pep-g3s1": {
     "滚核桃": "教材这一页印的是五种节奏型的学习图表，没有印这首打击乐合奏的谱，所以不提供旋律示范。可以边听边找图表里的节奏型。",
+  },
+  "ss-g8s1": {
+    "深情": "教材这一页印的是印度音乐与西方钢琴的单音和旋律运动对比图例，没有印简谱音高与拍号，所以不提供旋律示范。可以结合下方图例，边听边感受西塔尔琴与小提琴的音色交流。",
   },
 };
 /** 没有旋律示范的原因（仅人教版的个别课）；其余课返回 undefined，沿用“还在整理中”的通用说明。 */
