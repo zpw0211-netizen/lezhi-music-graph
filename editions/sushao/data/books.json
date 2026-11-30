@@ -142,7 +142,7 @@
       "title": "苏少版七年级上册",
       "pages": 75,
       "pdfOffset": 6,
-      "published": false,
+      "published": true,
       "unitArt": 5
     },
     {
@@ -155,7 +155,7 @@
       "title": "苏少版七年级下册",
       "pages": 75,
       "pdfOffset": 6,
-      "published": false,
+      "published": true,
       "unitArt": 5
     },
     {
@@ -168,7 +168,7 @@
       "title": "苏少版八年级上册",
       "pages": 75,
       "pdfOffset": 6,
-      "published": false,
+      "published": true,
       "unitArt": 5
     },
     {
@@ -181,7 +181,7 @@
       "title": "苏少版八年级下册",
       "pages": 75,
       "pdfOffset": 6,
-      "published": false,
+      "published": true,
       "unitArt": 5
     },
     {
@@ -194,7 +194,7 @@
       "title": "苏少版九年级上册",
       "pages": 75,
       "pdfOffset": 6,
-      "published": false,
+      "published": true,
       "unitArt": 5
     }
   ]
