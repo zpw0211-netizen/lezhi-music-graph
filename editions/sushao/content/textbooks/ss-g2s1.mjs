@@ -316,7 +316,7 @@ const textbook = {
       ],
       "concepts": [
         {
-          "name": "成长足迹",
+          "name": "成长足迹（第1单元）",
           "type": "学习活动",
           "unit": 1,
           "page": 11,
@@ -677,7 +677,7 @@ const textbook = {
           ]
         },
         {
-          "name": "成长足迹",
+          "name": "成长足迹（第3单元）",
           "type": "学习活动",
           "unit": 3,
           "page": 31,
@@ -853,7 +853,7 @@ const textbook = {
       ],
       "concepts": [
         {
-          "name": "成长足迹",
+          "name": "成长足迹（第4单元）",
           "type": "学习活动",
           "unit": 4,
           "page": 39,
