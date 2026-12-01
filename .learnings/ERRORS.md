@@ -985,3 +985,6 @@ Investigate the Windows Node/Vinext shutdown assertion. Treat the build as compl
 - Related Files: package.json, vite.config.ts, scripts/prepare-github-pages.mjs
 
 ---
+
+## T171 — Resolved
+- The baseline MP3 SHA audit initially compared lowercase computed SHA-256 values with uppercase stored values and raised a false mismatch. The audit itself found 1,782/1,782 filenames and hashes identical; normalize both digests to uppercase before comparing.
