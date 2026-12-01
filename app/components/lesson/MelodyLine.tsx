@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, type RefObject } from "react";
 import type { MelodyNote } from "../../lib/lesson/jianpu";
 import type { Phrase } from "../../lib/lesson/phrases";
+import { maskLyricForRecite } from "../../lib/lesson/classroom-helpers";
 
 // The melody drawn as a ridge line over an ink-wash landscape: a smooth curve
 // through a bead on every note, dotted ahead and a glowing ribbon behind that
@@ -109,7 +110,7 @@ function Degree({ x, y, degree, octave, size, className }: { x: number; y: numbe
   </g>;
 }
 
-export function MelodyLine({ notes, bars, phrases, current, activePhrase, singing, beatRef }: {
+export function MelodyLine({ notes, bars, phrases, current, activePhrase, singing, beatRef, lyricMode = "show" }: {
   notes: MelodyNote[];
   bars: MelodyNote[][];
   phrases: Phrase[];
@@ -118,6 +119,7 @@ export function MelodyLine({ notes, bars, phrases, current, activePhrase, singin
   singing: boolean;
   /** Continuous playback position in beats (−1 when stopped), read every frame. */
   beatRef: RefObject<number>;
+  lyricMode?: "show" | "hide" | "recite" | "blank";
 }) {
   const uid = useId().replace(/:/g, "");
   const beads = useMemo(() => beadsOf(notes), [notes]);
@@ -236,6 +238,20 @@ export function MelodyLine({ notes, bars, phrases, current, activePhrase, singin
 
   // The one note sounding now: the last bead at or before the playback position, across all rows.
   const activeIndex = current < 0 ? -1 : beads.reduce((best, bead) => bead && bead.index <= current && bead.index > best ? bead.index : best, -1);
+  const phraseFirstLyrics = useMemo(() => {
+    const firsts = new Set<number>();
+    for (const phrase of phrases) {
+      const hit = beads.find((b) => b && b.index >= phrase.startNote && b.index < phrase.endNote && Boolean(b.lyric.trim()));
+      if (hit) firsts.add(hit.index);
+    }
+    return firsts;
+  }, [phrases, beads]);
+  const formatBeadLyric = (bead: Bead) => {
+    if (!bead.lyric || lyricMode === "hide") return "";
+    if (lyricMode === "blank") return maskLyricForRecite(bead.lyric, false, true);
+    if (lyricMode === "recite") return maskLyricForRecite(bead.lyric, phraseFirstLyrics.has(bead.index), false);
+    return bead.lyric;
+  };
 
   if (!steps.length) return null;
 
@@ -291,10 +307,11 @@ export function MelodyLine({ notes, bars, phrases, current, activePhrase, singin
           const played = current >= bead.index;
           const active = bead.index === activeIndex;
           const dim = activePhrase !== null && !inActive(bead);
+          const shownLyric = formatBeadLyric(bead);
           if (bead.step === null) {
             return <g key={bead.index} className={`melody-line-x${active ? " is-active" : ""}${dim ? " is-dim" : ""}`}>
               <text x={x} y={rhythmY} textAnchor="middle" dominantBaseline="central" fontSize={15}>×</text>
-              {bead.lyric && <text className="melody-line-lyric" x={x} y={lyricY} textAnchor="middle">{bead.lyric}</text>}
+              {shownLyric && <text className="melody-line-lyric" x={x} y={lyricY} textAnchor="middle">{shownLyric}</text>}
             </g>;
           }
           const y = yOf(bead.step);
@@ -307,7 +324,7 @@ export function MelodyLine({ notes, bars, phrases, current, activePhrase, singin
             </g>}
             {bead.index === peaks.bottom && <text className="melody-line-valley" x={x + 11} y={y + 3} dominantBaseline="central">最低音</text>}
             <Degree className="melody-line-digit" x={x} y={y - 16} degree={bead.degree} octave={bead.octave} size={12} />
-            {bead.lyric && <text className="melody-line-lyric" x={x} y={lyricY} textAnchor="middle">{bead.lyric}</text>}
+            {shownLyric && <text className="melody-line-lyric" x={x} y={lyricY} textAnchor="middle">{shownLyric}</text>}
           </g>;
         })}
         <g ref={(el) => { orbRefs.current[rowIndex] = el; }} className="melody-line-orb" style={{ opacity: 0 }}>

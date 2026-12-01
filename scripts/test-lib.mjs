@@ -197,7 +197,11 @@ const { parseRoute, formatRoute, HOME_ROUTE } = await loaded.routing;
 const { isStarredWork, hasMelody, getScoreMedia, getPrintedPage, matchesBookScope, parseUnitTask } = await loaded.unitData;
 const { CHROMATIC_PITCH_NAMES, HEPTATONIC_MODES, heptatonicPhrase, transposePitchClass } = await loaded.labScales;
 const { makeLupanPhrase, normalizePitchClass, transposeTonicFromDrag } = await loaded.lupanModel;
-const { transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange, buildMelodySections, detectHorizontalSwipe, maskLyricForRecite, pickNextStudent } = await loaded.classroomHelpers;
+const {
+  transposedKeyLabel, countInBeatsOf, barBeatSpans, normalizeLoopRange, buildMelodySections,
+  detectHorizontalSwipe, maskLyricForRecite, pickNextStudent,
+  nextVocalMix, vocalMixGains, pitchCueSpec, drillStepConfig, resolveClickerAction,
+} = await loaded.classroomHelpers;
 const { applySlideOrder, moveSlideKey, serializeLessonPrepPack, parseLessonPrepPack } = await loaded.classroomExport;
 const { buildPptxBytes, buildPptxFromPlan } = await loaded.pptxExport;
 const { createParallelClasses, advanceClassToNextLesson, pickRandomExamWork, exportExamScoresCsv, buildExamPaperHtml } = await loaded.teacherWorkbench;
@@ -1193,6 +1197,7 @@ t("OOXML PPTX 导出：生成合法 ZIP/PresentationML，含演讲者备注、�
 t("视唱/背唱挖空与课堂不重复随机点名", () => {
   assert.equal(maskLyricForRecite("五星", true), "五星");
   assert.equal(maskLyricForRecite("红旗，", false), "＿＿，");
+  assert.equal(maskLyricForRecite("五星", true, true), "＿＿");
   assert.equal(maskLyricForRecite(undefined, false), "\u00A0");
 
   const first = pickNextStudent(3, [1, 3], () => 0);
@@ -1200,6 +1205,54 @@ t("视唱/背唱挖空与课堂不重复随机点名", () => {
   const round2 = pickNextStudent(3, [1, 2, 3], () => 0.4);
   assert.equal(round2.reset, true);
   assert.ok(round2.picked >= 1 && round2.picked <= 3);
+});
+
+t("课堂 1–6 升级：原唱伴奏热切、一键给起音、难点四步过关与翻页笔映射", () => {
+  // 1. 原唱 ↔ 轻伴唱 ↔ 纯伴奏热切循环与增益
+  assert.equal(nextVocalMix("lead"), "soft");
+  assert.equal(nextVocalMix("soft"), "accomp");
+  assert.equal(nextVocalMix("accomp"), "lead");
+  assert.deepEqual(vocalMixGains("lead", true, 2.6), { vocalGain: 1, slowVocalVolume: 0.92, accGain: 2.6 });
+  assert.deepEqual(vocalMixGains("lead", false, 2.6), { vocalGain: 1, slowVocalVolume: 0.92, accGain: 0 });
+  const accOnly = vocalMixGains("accomp", false, 2.6);
+  assert.equal(accOnly.vocalGain, 0);
+  assert.equal(accOnly.slowVocalVolume, 0);
+  assert.ok(accOnly.accGain > 2.6);
+
+  // 2. 一键给起音与迷你定音键盘
+  const spec = pitchCueSpec({
+    key: "1=F",
+    tonicMidi: 65,
+    meter: "2/4",
+    bpm: 96,
+    bars: [[{ d: 0, b: 0.5 }, { d: 5, b: 0.5, lyric: "太" }, { d: 1, b: 1, o: 1, lyric: "阳" }]],
+  }, 0);
+  assert.deepEqual(spec.triadMidis, [65, 69, 72]);
+  assert.equal(spec.firstNoteMidi, 72);
+  assert.ok(spec.firstNoteLabel.includes("5"));
+  assert.equal(spec.keys.length, 18);
+  assert.ok(spec.keys.some((k) => k.isTonic && k.degreeLabel === "1"));
+  assert.ok(spec.keys.some((k) => k.isFirstNote && k.midi === 72));
+
+  // 3. 难点四步过关配置
+  const s1 = drillStepConfig("rhythm", 100, true, true);
+  assert.equal(s1.rhythmOnly, true);
+  assert.equal(s1.countIn, true);
+  const s2 = drillStepConfig("slow", 100, true, true);
+  assert.equal(s2.vocalRate, 0.75);
+  assert.equal(s2.lyricMode, "hide");
+  const s4 = drillStepConfig("accomp", 100, true, true);
+  assert.equal(s4.vocalMix, "accomp");
+  assert.equal(s4.lyricMode, "recite");
+
+  // 4. 翻页笔映射（常规翻页 vs 教唱控制）
+  assert.equal(resolveClickerAction("PageDown", "slide", { hasPlayer: true, followActive: false }), "forward");
+  assert.equal(resolveClickerAction("PageUp", "slide", { hasPlayer: true, followActive: true }), "back");
+  assert.equal(resolveClickerAction("PageDown", "teach", { hasPlayer: false, followActive: false }), "forward");
+  assert.equal(resolveClickerAction("PageDown", "teach", { hasPlayer: true, followActive: false }), "toggle-play");
+  assert.equal(resolveClickerAction("PageUp", "teach", { hasPlayer: true, followActive: false }), "pitch-cue");
+  assert.equal(resolveClickerAction("PageDown", "teach", { hasPlayer: true, followActive: true }), "follow-next");
+  assert.equal(resolveClickerAction("PageUp", "teach", { hasPlayer: true, followActive: true }), "follow-repeat");
 });
 
 t("教师工作台：平行班批量创建、推进下一课、期末抽签避重、CSV 成绩单与 A4 测验卷", () => {

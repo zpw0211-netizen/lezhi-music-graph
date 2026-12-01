@@ -15,7 +15,14 @@ import { findVocal, vocalCredit, type Vocal } from "../../lib/lesson/vocal";
 import { loadPercussionStrokes, percussionKind, playPercussion } from "../../lib/lesson/percussion";
 import { sharedAssetUrl } from "../../lib/app/assets";
 import { ACC_STYLES, accompaniment, type AccStyle } from "../../lib/lesson/accompany";
-import { barBeatSpans, buildMelodySections, countInBeatsOf, maskLyricForRecite, normalizeLoopRange, transposedKeyLabel, VOCAL_RATES, type VocalRate } from "../../lib/lesson/classroom-helpers";
+import {
+  barBeatSpans, buildMelodySections, countInBeatsOf, DRILL_STEPS, drillStepConfig, jianpuDegreeLabel,
+  maskLyricForRecite, midiPitchLabel, nextVocalMix, normalizeLoopRange, pitchCueSpec, transposedKeyLabel,
+  VOCAL_MIX_LABELS, VOCAL_MIX_ORDER, VOCAL_RATES, vocalMixGains,
+  type DrillStepId, type VocalMix, type VocalRate,
+} from "../../lib/lesson/classroom-helpers";
+import { PitchCueBar, playStartingPitchCue } from "./PitchCueBar";
+import { LivePitchStrip } from "./LivePitchStrip";
 
 type Line = { label: string; bars: MelodyNote[][] };
 type BeamRun = { start: number; end: number; level: number };
@@ -175,7 +182,7 @@ const VISUALLY_HIDDEN = {
 /** Excerpts of one work: tabs when there are several themes, one player each. */
 type ScoreNotation = "jianpu" | "staff";
 
-export type LyricDisplayMode = "show" | "hide" | "recite";
+export type LyricDisplayMode = "show" | "hide" | "recite" | "blank";
 
 export function MelodySet({ melodies, large, notationStyle = "jianpu", highlightedBars, defaultLyricMode }: { melodies: Melody[]; large?: boolean; notationStyle?: ScoreNotation; highlightedBars?: number[]; defaultLyricMode?: LyricDisplayMode }) {
   const [index, setIndex] = useState(0);
@@ -260,12 +267,30 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   const accomp = useMemo(() => (accChoice === "auto" || accChoice === "off" ? autoAccomp : accompaniment(melody, accChoice)), [accChoice, autoAccomp, melody]);
   const accompany = accChoice !== "off";
   const accompanyRef = useRef(accompany);
+  const [vocalMix, setVocalMix] = useState<VocalMix>("lead");
+  const vocalMixRef = useRef<VocalMix>("lead");
+  const vocalMixGainsRef = useRef<{ ctx: AudioContext; nodes: GainNode[] } | null>(null);
+  const slowVocalElsRef = useRef<HTMLAudioElement[]>([]);
   const accGain = useRef<{ ctx: AudioContext; node: GainNode } | null>(null);
   useEffect(() => {
     accompanyRef.current = accompany;
+    vocalMixRef.current = vocalMix;
+    const { vocalGain, slowVocalVolume, accGain: targetAccGain } = vocalMixGains(vocalMix, accompany, ACC_GAIN);
+    const vGains = vocalMixGainsRef.current;
+    if (vGains) {
+      vGains.nodes.forEach((node) => node.gain.setTargetAtTime(vocalGain, vGains.ctx.currentTime, 0.035));
+    }
+    slowVocalElsRef.current.forEach((el) => {
+      try { el.volume = slowVocalVolume; } catch { /* ignore */ }
+    });
     const gain = accGain.current;
-    if (gain) gain.node.gain.setTargetAtTime(accompany ? ACC_GAIN : 0, gain.ctx.currentTime, 0.05);
-  }, [accompany]);
+    if (gain) gain.node.gain.setTargetAtTime(targetAccGain, gain.ctx.currentTime, 0.04);
+  }, [accompany, vocalMix]);
+  const [pitchCueOpen, setPitchCueOpen] = useState(false);
+  const [pitchMonitorOpen, setPitchMonitorOpen] = useState(false);
+  const [cueNote, setCueNote] = useState<{ midi: number; label: string } | null>(null);
+  const [drillStep, setDrillStep] = useState<DrillStepId | null>(null);
+  const playerRootRef = useRef<HTMLDivElement | null>(null);
   const [loadingSampler, setLoadingSampler] = useState(false);
   const [audioMode, setAudioMode] = useState<"unknown" | "sampled" | "synth">("unknown");
   const [current, setCurrent] = useState<number[]>([]);
@@ -342,6 +367,30 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   }, [current, offsets]);
   const activePhrase = follow ? phrases[follow.phrase] : null;
   const canFollow = !rhythmOnly && phrases.length > 1;
+  const cueSpec = useMemo(() => pitchCueSpec(melody, pitchShift), [melody, pitchShift]);
+  const livePitchTarget = useMemo(() => {
+    const idx = current[0] ?? -1;
+    const note = idx >= 0 ? flats[0]?.[idx] : undefined;
+    if (note && note.d >= 1 && note.d <= 7) {
+      const midi = midiOf(melody, note) + pitchShift;
+      return { midi, label: `${jianpuDegreeLabel(note)}（${midiPitchLabel(midi)}）` };
+    }
+    return cueNote ?? { midi: cueSpec.firstNoteMidi, label: cueSpec.firstNoteLabel };
+  }, [current, flats, melody, pitchShift, cueNote, cueSpec]);
+  const triggerPitchCue = useCallback(() => {
+    if (rhythmOnly) return;
+    setCueNote({ midi: cueSpec.firstNoteMidi, label: cueSpec.firstNoteLabel });
+    void playStartingPitchCue(cueSpec);
+    setAnnouncement(`给起音：${cueSpec.keyLabel}，首音 ${cueSpec.firstNoteLabel}`);
+  }, [cueSpec, rhythmOnly]);
+  const cycleVocalMix = useCallback(() => {
+    if (!singing || partLevels) return;
+    setVocalMix((prev) => {
+      const next = nextVocalMix(prev);
+      setAnnouncement(`已切换至${VOCAL_MIX_LABELS[next]}`);
+      return next;
+    });
+  }, [partLevels, singing]);
   const instrumentLabel = timbres.find((item) => item.id === instrument)?.label ?? "钢琴";
 
   const stop = useCallback(() => {
@@ -357,6 +406,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     beatRef.current = -1;
     setCurrent([]);
     partGains.current = null;
+    vocalMixGainsRef.current = null;
+    slowVocalElsRef.current = [];
     soundingCallback.current?.([], false);
     playbackCallback.current?.(null);
     if (shouldAnnounceStop && mounted.current) setAnnouncement("已停止");
@@ -479,7 +530,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   }, [notationStyle, view, lines, barsPerRow, noteFit, focusLoop, loopStart, loopEnd]);
 
   /** Unlock audio and load the chosen instrument; null when the request was superseded. */
-  const prepareAudio = async (request: number) => {
+  const prepareAudio = async (request: number, rateOverride?: VocalRate) => {
+    const activeVocalRate = rateOverride ?? vocalRate;
     window.dispatchEvent(new Event(MELODY_PLAYBACK_STARTED));
     const AudioCtor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtor) {
@@ -525,7 +577,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
         const loaded = await Promise.all(vocals.map(async (part) => {
           if (!part) return { buffer: null as AudioBuffer | null, blobUrl: null as string | null };
           const url = sharedAssetUrl(part.file);
-          if (vocalRate !== 1 && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+          if (activeVocalRate !== 1 && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
             const blobUrl = await loadCachedVocalBlobUrl(url);
             return { buffer: null as AudioBuffer | null, blobUrl };
           }
@@ -614,7 +666,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       if ("mozPreservesPitch" in pitchEl) pitchEl.mozPreservesPitch = true;
     };
     applyPitchAndRate();
-    el.volume = 0.92;
+    el.volume = vocalMixGains(vocalMixRef.current, accompanyRef.current, ACC_GAIN).slowVocalVolume;
+    slowVocalElsRef.current.push(el);
     let cancelled = false;
     let stopTimer: number | undefined;
     const seek = () => {
@@ -650,6 +703,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     }, delayMs);
     cleanups.push(() => {
       cancelled = true;
+      slowVocalElsRef.current = slowVocalElsRef.current.filter((item) => item !== el);
       window.clearTimeout(startTimer);
       if (stopTimer !== undefined) window.clearTimeout(stopTimer);
       el.removeEventListener("loadedmetadata", onMetadata);
@@ -688,7 +742,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   };
 
   /** Schedule notes [from, to) of one voice from time t0; returns each note's start time and the end. */
-  const scheduleRange = (ctx: AudioContext, master: AudioNode, sampler: InstrumentSampler | null, voice: number, from: number, to: number, t0: number, beat: number, levelScale = 1, voiced = false, cleanups?: Array<() => void>) => {
+  const scheduleRange = (ctx: AudioContext, master: AudioNode, sampler: InstrumentSampler | null, voice: number, from: number, to: number, t0: number, beat: number, levelScale = 1, voiced = false, cleanups?: Array<() => void>, forceRhythm = false) => {
     const notes = flats[voice];
     const times: number[] = [];
     let t = t0;
@@ -698,11 +752,23 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       const duration = note.b * beat;
       // A tied note extends the previous tone instead of re-attacking.
       // `voiced`: the recorded voice sings the pitched notes; only clapped X notes still sound.
-      if (note.d && !note.tie && !(voiced && note.d !== 9)) {
+      if (note.d && !note.tie && (forceRhythm || !(voiced && note.d !== 9))) {
         let length = duration;
         for (let k = index + 1; k < to && notes[k].tie; k += 1) length += notes[k].b * beat;
         const kind = note.d === 9 ? percussionKind(lines[voice]?.label) : null;
-        if (kind) {
+        if (forceRhythm) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const isBarStart = offsets[voice]?.includes(index);
+          osc.type = "triangle";
+          osc.frequency.value = isBarStart ? 1320 : 940;
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.exponentialRampToValueAtTime((isBarStart ? 0.42 : 0.28) * levelScale, t + 0.004);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+          osc.connect(gain).connect(master);
+          osc.start(t); osc.stop(t + 0.08);
+          cleanups?.push(() => { try { osc.stop(); } catch {} try { osc.disconnect(); gain.disconnect(); } catch {} });
+        } else if (kind) {
           // Parts named after a percussion instrument (小锣, 圆鼓…) get their own timbre, so they can be told apart.
           playPercussion(ctx, master, kind, t, levelScale);
         } else if (note.d === 9) {
@@ -750,22 +816,32 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     return { times, end: t };
   };
 
-  const playFrom = async (startBar = 0, endBar = melody.bars.length - 1, shouldLoop = false) => {
+  const playFrom = async (
+    startBar = 0,
+    endBar = melody.bars.length - 1,
+    shouldLoop = false,
+    overrides?: { forceRhythm?: boolean; vocalRate?: VocalRate; tempo?: number; vocalMix?: VocalMix; countIn?: boolean },
+  ) => {
     stop();
+    const forceRhythm = Boolean(overrides?.forceRhythm);
+    const activeVocalRate = overrides?.vocalRate ?? vocalRate;
+    const activeTempo = overrides?.tempo ?? tempo;
+    const activeCountIn = overrides?.countIn ?? countIn;
+    if (overrides?.vocalMix) vocalMixRef.current = overrides.vocalMix;
     const firstBar = Math.max(0, Math.min(melody.bars.length - 1, startBar));
     const lastBar = Math.max(firstBar, Math.min(melody.bars.length - 1, endBar));
     const isFullStart = firstBar === 0;
     const isFullEnd = lastBar === melody.bars.length - 1;
     const request = ++playRequestRef.current;
-    const audio = await prepareAudio(request);
+    const audio = await prepareAudio(request, activeVocalRate);
     if (!audio) return;
     const { ctx, sampler, samplerLoadFailed, voices, voiceUrls } = audio;
-    const slowVocal = singing && vocalRate !== 1 && voiceUrls.some(Boolean);
-    const voiced = voices.some(Boolean) || slowVocal;
-    const beat = singing ? (60 / melody.bpm) / vocalRate : 60 / tempo;
+    const slowVocal = !forceRhythm && singing && activeVocalRate !== 1 && voiceUrls.some(Boolean);
+    const voiced = !forceRhythm && (voices.some(Boolean) || slowVocal);
+    const beat = singing ? (60 / melody.bpm) / activeVocalRate : 60 / activeTempo;
     const startBeat = barSpans[firstBar]?.start ?? 0;
     const endBeat = barSpans[lastBar]?.end ?? barSpans.at(-1)?.end ?? 0;
-    const acc = singing && voiced && sampler ? accomp : null;
+    const acc = !forceRhythm && singing && voiced && sampler ? accomp : null;
     const on = (part: number) => !!partLevelsRef.current || enabled[part];
 
     let activeRaf = 0;
@@ -776,6 +852,8 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       cancelAnimationFrame(activeRaf);
       cleanups.forEach((fn) => fn());
       cleanups = [];
+      vocalMixGainsRef.current = null;
+      slowVocalElsRef.current = [];
       if (activeMaster) {
         const node = activeMaster;
         activeMaster = null;
@@ -793,16 +871,17 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       master.connect(ctx.destination);
       activeMaster = master;
 
-      const wantIntro = withLeadAndCountIn && isFullStart && !shouldLoop && !countIn && acc && accompanyRef.current;
+      const mixGains = vocalMixGains(vocalMixRef.current, accompanyRef.current, ACC_GAIN);
+      const wantIntro = withLeadAndCountIn && isFullStart && !shouldLoop && !activeCountIn && acc && (accompanyRef.current || vocalMixRef.current === "accomp");
       const lead = wantIntro ? acc.intro * beat : 0;
-      const baseT0 = ctx.currentTime + (voiced ? 0.12 + VOCAL_PREROLL / (slowVocal ? vocalRate : 1) : 0.12);
-      const countDur = withLeadAndCountIn && countIn ? scheduleCountIn(ctx, master, baseT0, beat) : 0;
+      const baseT0 = ctx.currentTime + (voiced ? 0.12 + VOCAL_PREROLL / (slowVocal ? activeVocalRate : 1) : 0.12);
+      const countDur = withLeadAndCountIn && activeCountIn ? scheduleCountIn(ctx, master, baseT0, beat) : 0;
       const start = baseT0 + countDur + lead;
 
       accGain.current = null;
       if (acc && sampler) {
         const accOut = ctx.createGain();
-        accOut.gain.value = accompanyRef.current ? ACC_GAIN : 0;
+        accOut.gain.value = mixGains.accGain;
         accOut.connect(master);
         accGain.current = { ctx, node: accOut };
         for (const note of acc.notes) {
@@ -823,6 +902,13 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
         return gain;
       });
       partGains.current = { ctx, nodes: outs };
+      const vocalNodes = outs.map((partOut) => {
+        const g = ctx.createGain();
+        g.gain.value = partLevelsRef.current ? 1 : mixGains.vocalGain;
+        g.connect(partOut);
+        return g;
+      });
+      vocalMixGainsRef.current = partLevelsRef.current ? null : { ctx, nodes: vocalNodes };
 
       let end = start;
       const fromNotes = lines.map((_, part) => offsets[part][firstBar] ?? 0);
@@ -834,18 +920,18 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
           let t = start;
           return notes.slice(from, to).map((note) => { const at = t; t += note.b * beat; end = Math.max(end, t); return at; });
         }
-        const partVoiced = Boolean(voices[part] || (slowVocal && voiceUrls[part]));
-        const scheduled = scheduleRange(ctx, outs[part], sampler, part, from, to, start, beat, 1, partVoiced, cleanups);
+        const partVoiced = !forceRhythm && Boolean(voices[part] || (slowVocal && voiceUrls[part]));
+        const scheduled = scheduleRange(ctx, outs[part], sampler, part, from, to, start, beat, 1, partVoiced, cleanups, forceRhythm);
         end = Math.max(end, scheduled.end);
         return scheduled.times;
       });
       if (slowVocal) {
         voiceUrls.forEach((blobUrl, part) => {
-          if (blobUrl && on(part)) scheduleSlowVocal(ctx, blobUrl, startBeat, start, vocalRate, isFullEnd && !shouldLoop ? undefined : endBeat, vocals[part], cleanups);
+          if (blobUrl && on(part)) scheduleSlowVocal(ctx, blobUrl, startBeat, start, activeVocalRate, isFullEnd && !shouldLoop ? undefined : endBeat, vocals[part], cleanups);
         });
-      } else {
+      } else if (!forceRhythm) {
         voices.forEach((buffer, part) => {
-          if (buffer && on(part)) scheduleVocal(ctx, outs[part], buffer, startBeat, start, beat, isFullEnd && !shouldLoop ? undefined : endBeat, vocals[part], cleanups);
+          if (buffer && on(part)) scheduleVocal(ctx, vocalNodes[part], buffer, startBeat, start, beat, isFullEnd && !shouldLoop ? undefined : endBeat, vocals[part], cleanups);
         });
       }
       if (acc && isFullEnd && !shouldLoop) end += 1.2;
@@ -900,7 +986,26 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
 
   const play = async () => {
     if (playing || follow) { stop(); return; }
+    setDrillStep(null);
     await playFrom(0, melody.bars.length - 1, false);
+  };
+
+  const runDrillStep = async (stepId: DrillStepId) => {
+    if (!loopRange) return;
+    const cfg = drillStepConfig(stepId, melody.bpm, singing, hasLyrics);
+    setDrillStep(stepId);
+    setVocalRate(cfg.vocalRate);
+    setTempo(cfg.tempo);
+    setVocalMix(cfg.vocalMix);
+    if (hasLyrics) setLyricMode(cfg.lyricMode);
+    setCountIn(cfg.countIn);
+    await playFrom(loopRange.start, loopRange.end, true, {
+      forceRhythm: cfg.rhythmOnly,
+      vocalRate: cfg.vocalRate,
+      tempo: cfg.tempo,
+      vocalMix: cfg.vocalMix,
+      countIn: cfg.countIn,
+    });
   };
 
   /**
@@ -996,6 +1101,36 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     setAnnouncement(`跟唱开始，第 ${first + 1} 句`);
   };
 
+  // 允许上课模式底栏大按钮与翻页笔快捷键直接驱动当前屏乐谱（热切原唱/伴奏、给起音、跟唱跳句）。
+  const followStateRef = useRef(follow);
+  useEffect(() => { followStateRef.current = follow; }, [follow]);
+  const startFollowRef = useRef(startFollow);
+  useEffect(() => { startFollowRef.current = startFollow; });
+  useEffect(() => {
+    const el = playerRootRef.current;
+    if (!el) return;
+    const onCycleMix = () => cycleVocalMix();
+    const onPitchCue = () => triggerPitchCue();
+    const onFollowNext = () => {
+      const f = followStateRef.current;
+      if (f && f.phrase + 1 < phrases.length) void startFollowRef.current(f.phrase + 1);
+    };
+    const onFollowRepeat = () => {
+      const f = followStateRef.current;
+      if (f) void startFollowRef.current(f.phrase);
+    };
+    el.addEventListener("yapu:cycle-vocal-mix", onCycleMix);
+    el.addEventListener("yapu:pitch-cue", onPitchCue);
+    el.addEventListener("yapu:follow-next", onFollowNext);
+    el.addEventListener("yapu:follow-repeat", onFollowRepeat);
+    return () => {
+      el.removeEventListener("yapu:cycle-vocal-mix", onCycleMix);
+      el.removeEventListener("yapu:pitch-cue", onPitchCue);
+      el.removeEventListener("yapu:follow-next", onFollowNext);
+      el.removeEventListener("yapu:follow-repeat", onFollowRepeat);
+    };
+  }, [cycleVocalMix, phrases.length, triggerPitchCue]);
+
   const renderNoteHead = (note: MelodyNote, key: number | string, active: boolean, beamSegments?: BeamFragment[], arcId?: string) => {
     const { lines: underlines, dotted, dots, dashes } = notation(note);
     const fragments = beamSegments ?? Array.from({ length: underlines }, (_, index) => ({ level: index + 1, edge: "single" as const }));
@@ -1016,7 +1151,13 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
   };
   const renderNoteLyric = (note: MelodyNote, active: boolean, key: number | string, keepHint = false) => {
     const hasAccidental = note.a != null;
-    const shownLyric = lyricMode === "hide" ? "\u00A0" : lyricMode === "recite" ? maskLyricForRecite(note.lyric, keepHint) : (note.lyric || "\u00A0");
+    const shownLyric = lyricMode === "hide"
+      ? "\u00A0"
+      : lyricMode === "blank"
+        ? maskLyricForRecite(note.lyric, false, true)
+        : lyricMode === "recite"
+          ? maskLyricForRecite(note.lyric, keepHint, false)
+          : (note.lyric || "\u00A0");
     return <span key={key} aria-hidden="true" className={`melody-lyric-cell ${active ? "is-active" : ""} ${hasAccidental ? "has-accidental" : ""}${lyricMode === "hide" ? " is-lyric-hidden" : ""}`}><span className="melody-lyric">{shownLyric}</span></span>;
   };
   // Every note or beam group takes room in proportion to its beats, so parallel voices line up.
@@ -1047,7 +1188,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     void playFrom(barIndex, melody.bars.length - 1, false);
   };
 
-  return <div className={`melody-player ${large ? "is-large" : ""} ${lines.length > 1 ? "is-choral" : ""}`}>
+  return <div ref={playerRootRef} data-has-vocal={singing && !partLevels ? "1" : undefined} data-follow-active={follow ? "1" : undefined} data-vocal-mix={vocalMix} className={`melody-player ${large ? "is-large" : ""} ${lines.length > 1 ? "is-choral" : ""}`}>
     {melody.title && !large && <p className="melody-title">{melody.title}</p>}
     {melody.quality === "draft" && <p className="melody-draft">自动识谱草稿 · 待人工核对。音高、节奏或调号可能有误，请对照教材原谱。</p>}
     <div className="melody-controls">
@@ -1055,6 +1196,14 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
         {!loadingSampler && (playing ? <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>)}
         {loadingSampler ? "载入" + instrumentLabel + "音色…" : playing ? "停止" : rhythmOnly ? "播放节奏" : playLabel}
       </button>
+      {singing && !partLevels && <span className="melody-view melody-vocal-mix" role="radiogroup" aria-label="原唱与伴奏不断流热切（快捷键 V）">
+        {VOCAL_MIX_ORDER.map((mix) => (
+          <button key={mix} type="button" role="radio" aria-checked={vocalMix === mix} className={vocalMix === mix ? "is-active" : ""} title={`播放中不断流切换至${VOCAL_MIX_LABELS[mix]}（快捷键 V）`} onClick={() => setVocalMix(mix)}>{VOCAL_MIX_LABELS[mix]}</button>
+        ))}
+      </span>}
+      {!rhythmOnly && !partLevels && <button type="button" className="melody-follow-toggle melody-cue-btn" title={`一键给起音：主和弦 1-3-5 → 首音 ${cueSpec.firstNoteLabel}（快捷键 P）`} onClick={triggerPitchCue}>给起音</button>}
+      {!rhythmOnly && !partLevels && <button type="button" className={`melody-follow-toggle${pitchCueOpen ? " is-open" : ""}`} aria-expanded={pitchCueOpen} title="展开迷你定音键盘，点按白板即可弹出任意定音" onClick={() => setPitchCueOpen((open) => !open)}>定音键</button>}
+      {!rhythmOnly && !partLevels && <button type="button" className={`melody-follow-toggle melody-pitch-btn${pitchMonitorOpen ? " is-open" : ""}`} aria-pressed={pitchMonitorOpen} title="打开大屏实时音准条，学生边唱边看是否唱准" onClick={() => setPitchMonitorOpen((open) => !open)}>音准</button>}
       {canFollow && <button type="button" className={`melody-follow-toggle${followOpen ? " is-open" : ""}`} aria-expanded={followOpen} onClick={() => { if (follow) stop(); setFollowOpen((open) => !open); setLoopOpen(false); }}>跟唱</button>}
       {canLoop && <button type="button" className={`melody-follow-toggle melody-loop-toggle${loopOpen || loopActive ? " is-open" : ""}`} aria-expanded={loopOpen} onClick={() => { setLoopOpen((open) => !open); setFollowOpen(false); setLoopPick("start"); }}>{loopActive && loopRange ? `循环 ${loopRange.start + 1}–${loopRange.end + 1}` : "循环"}</button>}
       <span role="status" aria-live="polite" aria-atomic="true" style={VISUALLY_HIDDEN}>{announcement}</span>
@@ -1090,9 +1239,14 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       {!rhythmOnly && <span className="melody-view" role="radiogroup" aria-label="显示方式">
         {([["score", "谱子"], ["line", "旋律线"]] as const).map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={view === value} className={view === value ? "is-active" : ""} onClick={() => setView(value)}>{label}</button>)}
       </span>}
-      {hasLyrics && view === "score" && notationStyle !== "staff" && <span className="melody-view melody-lyric-mode" role="radiogroup" aria-label="歌词显示（视唱与背唱）">
-        {([["show", "词谱"], ["hide", "视唱"], ["recite", "背唱"]] as const).map(([value, label]) => (
-          <button key={value} type="button" role="radio" aria-checked={lyricMode === value} className={lyricMode === value ? "is-active" : ""} title={value === "show" ? "正常显示音符与歌词" : value === "hide" ? "隐藏全部歌词，专注练简谱视唱" : "每小节仅留首字提示，其余挖空练背唱"} onClick={() => setLyricMode(value)}>{label}</button>
+      {hasLyrics && notationStyle !== "staff" && <span className="melody-view melody-lyric-mode" role="radiogroup" aria-label="歌词显示（视唱与渐进背唱）">
+        {([
+          ["show", "词谱", "正常显示音符与完整歌词"],
+          ["recite", "留首字", "每小节仅留首字提示，其余挖空练背唱"],
+          ["blank", "全挖空", "全词挖空只留节奏格，检验盲背"],
+          ["hide", "视唱", "隐藏全部歌词，专注练简谱视唱"],
+        ] as const).map(([value, label, tip]) => (
+          <button key={value} type="button" role="radio" aria-checked={lyricMode === value} className={lyricMode === value ? "is-active" : ""} title={tip} onClick={() => setLyricMode(value)}>{label}</button>
         ))}
       </span>}
       {singing ? <span className="melody-vocal-rate" role="radiogroup" aria-label="人声带唱速度">
@@ -1103,27 +1257,55 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
         <b>♩={playTempo}</b>
       </label>}
     </div>
-    {canLoop && loopOpen && loopRange && <div className="melody-loop-bar" role="group" aria-label="小节循环练习">
-      <label>第
-        <select value={loopRange.start} disabled={playing || loadingSampler} onChange={(event) => { const v = Number(event.target.value); setLoopStart(v); if (v > loopEnd) setLoopEnd(v); }}>
-          {melody.bars.map((_, idx) => <option key={idx} value={idx}>{idx + 1}</option>)}
-        </select>
-        小节
-      </label>
-      <span>至</span>
-      <label>第
-        <select value={loopRange.end} disabled={playing || loadingSampler} onChange={(event) => { const v = Number(event.target.value); setLoopEnd(v); if (v < loopStart) setLoopStart(v); }}>
-          {melody.bars.map((_, idx) => <option key={idx} value={idx}>{idx + 1}</option>)}
-        </select>
-        小节
-      </label>
-      <button type="button" className="melody-follow-go" disabled={loadingSampler || !!follow} onClick={() => (loopActive ? stop() : void playFrom(loopRange.start, loopRange.end, true))}>
-        {loopActive ? "■ 停止循环" : "↻ 循环播放"}
-      </button>
-      {notationStyle !== "staff" && <button type="button" className={`melody-focus-btn${focusLoop ? " is-on" : ""}`} onClick={() => setFocusLoop((on) => !on)}>
-        {focusLoop ? "恢复全谱" : "放大聚焦选段"}
-      </button>}
-      <small>点击下方任意小节可选起止范围；「放大聚焦选段」只留所选小节满屏放大给后排看。</small>
+    {pitchCueOpen && !rhythmOnly && !partLevels && (
+      <PitchCueBar spec={cueSpec} onSelectNote={(midi, label) => setCueNote({ midi, label })} />
+    )}
+    {pitchMonitorOpen && !rhythmOnly && !partLevels && (
+      <LivePitchStrip
+        targetMidi={livePitchTarget.midi}
+        targetLabel={livePitchTarget.label}
+        onClose={() => setPitchMonitorOpen(false)}
+      />
+    )}
+    {canLoop && loopOpen && loopRange && <div className="melody-loop-bar" role="group" aria-label="小节循环与难点四步过关">
+      <div className="melody-loop-row">
+        <label>第
+          <select value={loopRange.start} disabled={playing || loadingSampler} onChange={(event) => { const v = Number(event.target.value); setLoopStart(v); if (v > loopEnd) setLoopEnd(v); }}>
+            {melody.bars.map((_, idx) => <option key={idx} value={idx}>{idx + 1}</option>)}
+          </select>
+          小节
+        </label>
+        <span>至</span>
+        <label>第
+          <select value={loopRange.end} disabled={playing || loadingSampler} onChange={(event) => { const v = Number(event.target.value); setLoopEnd(v); if (v < loopStart) setLoopStart(v); }}>
+            {melody.bars.map((_, idx) => <option key={idx} value={idx}>{idx + 1}</option>)}
+          </select>
+          小节
+        </label>
+        <button type="button" className="melody-follow-go" disabled={loadingSampler || !!follow} onClick={() => { setDrillStep(null); if (loopActive) stop(); else void playFrom(loopRange.start, loopRange.end, true); }}>
+          {loopActive ? "■ 停止循环" : "↻ 循环播放"}
+        </button>
+        {notationStyle !== "staff" && <button type="button" className={`melody-focus-btn${focusLoop ? " is-on" : ""}`} onClick={() => setFocusLoop((on) => !on)}>
+          {focusLoop ? "恢复全谱" : "放大聚焦选段"}
+        </button>}
+        <small>点击下方小节可选起止范围；可一键按四步攻克难点。</small>
+      </div>
+      {!rhythmOnly && <div className="melody-drill-steps" role="group" aria-label="难点四步过关">
+        <span className="melody-drill-title">四步过关</span>
+        {DRILL_STEPS.map((st) => (
+          <button
+            key={st.id}
+            type="button"
+            className={`melody-drill-btn${drillStep === st.id && loopActive ? " is-active" : ""}`}
+            disabled={loadingSampler || !!follow}
+            title={st.tip}
+            onClick={() => void runDrillStep(st.id)}
+          >
+            <em>{st.index}</em>{st.label}
+          </button>
+        ))}
+        {drillStep && loopActive && <button type="button" className="melody-drill-stop" onClick={() => { setDrillStep(null); stop(); }}>停</button>}
+      </div>}
     </div>}
     {focusLoop && !loopOpen && loopRange && notationStyle !== "staff" && <div className="melody-focus-banner">
       <span>当前已聚焦放大：第 {loopRange.start + 1}–{loopRange.end + 1} 小节</span>
@@ -1186,7 +1368,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
         </div>
       </>}
     </div>}
-    {view === "line" && !rhythmOnly ? <MelodyLine notes={flats[0]} bars={melody.bars} phrases={phrases} current={current[0] ?? -1} activePhrase={follow ? follow.phrase : null} singing={follow?.kind === "sing"} beatRef={beatRef} /> :
+    {view === "line" && !rhythmOnly ? <MelodyLine notes={flats[0]} bars={melody.bars} phrases={phrases} current={current[0] ?? -1} activePhrase={follow ? follow.phrase : null} singing={follow?.kind === "sing"} beatRef={beatRef} lyricMode={lyricMode} /> :
     <div ref={scoreRef} className={`melody-score${notationStyle === "staff" ? " is-staff" : ""}${melody.marks ? " has-marks" : ""}${focusLoop && loopRange && notationStyle !== "staff" ? " is-focused" : ""}`} style={{ "--bars": focusLoop && loopRange && notationStyle !== "staff" ? Math.min(Math.max(1, loopRange.end - loopRange.start + 1), 4) : barsPerRow, "--melody-fit": focusLoop && loopRange && notationStyle !== "staff" ? 1 : noteFit } as CSSProperties} role="img" aria-label={`${notationStyle === "staff" ? "五线谱" : "简谱"}旋律，共 ${melody.bars.length} 小节，${melody.key}，${displayMeter(melody.meter)} 拍`}>
       {notationStyle === "staff" ? <StaffNotation melody={melody} lines={lines as MelodyLineData[]} current={current} offsets={offsets} width={staffRoom} height={staffHeight} activePhrase={activePhrase} large={large} /> : melody.bars.map((_, barIndex) => {
         if (focusLoop && loopRange && (barIndex < loopRange.start || barIndex > loopRange.end)) return null;

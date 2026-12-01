@@ -1,9 +1,207 @@
-import type { MelodyNote } from "./jianpu";
+import type { Melody, MelodyNote } from "./jianpu";
 
+const DEGREE_SEMITONES = [0, 0, 2, 4, 5, 7, 9, 11] as const;
 const KEY_NAMES = ["C", "♭D", "D", "♭E", "E", "F", "♯F", "G", "♭A", "A", "♭B", "B"] as const;
+const SHARP_PCS = new Set([1, 3, 6, 8, 10]);
+const MAJOR_SCALE_OFFSETS = new Map<number, string>([
+  [0, "1"],
+  [2, "2"],
+  [4, "3"],
+  [5, "4"],
+  [7, "5"],
+  [9, "6"],
+  [11, "7"],
+]);
 
 export const VOCAL_RATES = [0.75, 0.85, 1] as const;
 export type VocalRate = (typeof VOCAL_RATES)[number];
+
+/** 人声不断流热切档位：原唱 / 轻伴唱 / 纯伴奏。 */
+export type VocalMix = "lead" | "soft" | "accomp";
+export const VOCAL_MIX_ORDER: readonly VocalMix[] = ["lead", "soft", "accomp"];
+export const VOCAL_MIX_LABELS: Record<VocalMix, string> = {
+  lead: "原唱",
+  soft: "轻伴唱",
+  accomp: "纯伴奏",
+};
+
+export function nextVocalMix(current: VocalMix): VocalMix {
+  const idx = VOCAL_MIX_ORDER.indexOf(current);
+  return VOCAL_MIX_ORDER[(idx + 1) % VOCAL_MIX_ORDER.length];
+}
+
+/** 计算人声热切各档位对应的 WebAudio 增益、慢速 HTMLAudio 音量与钢琴伴奏增益。 */
+export function vocalMixGains(mix: VocalMix, accompanyEnabled: boolean, accBaseGain: number): {
+  vocalGain: number;
+  slowVocalVolume: number;
+  accGain: number;
+} {
+  if (mix === "accomp") {
+    return { vocalGain: 0, slowVocalVolume: 0, accGain: accBaseGain * 1.15 };
+  }
+  if (mix === "soft") {
+    return { vocalGain: 0.36, slowVocalVolume: 0.34, accGain: accBaseGain };
+  }
+  return { vocalGain: 1, slowVocalVolume: 0.92, accGain: accompanyEnabled ? accBaseGain : 0 };
+}
+
+export type PitchCueKey = {
+  midi: number;
+  noteLabel: string;
+  degreeLabel: string | null;
+  isBlack: boolean;
+  isTonic: boolean;
+  isTriad: boolean;
+  isFirstNote: boolean;
+};
+
+export type PitchCueSpec = {
+  tonicMidi: number;
+  keyLabel: string;
+  triadMidis: [number, number, number];
+  firstNoteMidi: number;
+  firstNoteLabel: string;
+  keys: PitchCueKey[];
+};
+
+export function midiPitchLabel(midi: number): string {
+  const pc = ((Math.round(midi) % 12) + 12) % 12;
+  const octave = Math.floor(Math.round(midi) / 12) - 1;
+  return `${KEY_NAMES[pc]}${octave}`;
+}
+
+export function jianpuDegreeLabel(note: MelodyNote): string {
+  if (note.d < 1 || note.d > 7) return "";
+  const acc = note.a === 1 ? "♯" : note.a === -1 ? "♭" : "";
+  const oct = note.o ?? 0;
+  const suffix = oct > 0 ? "'".repeat(oct) : oct < 0 ? ",".repeat(-oct) : "";
+  return `${acc}${note.d}${suffix}`;
+}
+
+/** 根据当前曲目与移调量，生成“一键给起音（1-3-5→首音）”及 15 键迷你定音键盘数据。 */
+export function pitchCueSpec(melody: Melody, pitchShift = 0): PitchCueSpec {
+  const tonicMidi = melody.tonicMidi + pitchShift;
+  // 把起音主和弦放在舒适的中音区（C4–B4，MIDI 60–71），方便老师和学生听辨开口。
+  let cueTonic = tonicMidi;
+  while (cueTonic < 58) cueTonic += 12;
+  while (cueTonic > 71) cueTonic -= 12;
+  const triadMidis: [number, number, number] = [cueTonic, cueTonic + 4, cueTonic + 7];
+
+  const flat = melody.bars.flat();
+  const firstNote = flat.find((n) => n.d >= 1 && n.d <= 7 && !n.inst) ?? flat.find((n) => n.d >= 1 && n.d <= 7);
+  const firstNoteMidi = firstNote
+    ? melody.tonicMidi + DEGREE_SEMITONES[firstNote.d] + 12 * (firstNote.o ?? 0) + (firstNote.a ?? 0) + pitchShift
+    : cueTonic;
+  const firstDegree = firstNote ? jianpuDegreeLabel(firstNote) : "1";
+  const firstNoteLabel = `${firstDegree}（${midiPitchLabel(firstNoteMidi)}）`;
+
+  // 以主音下方小三度到上方大九度（共 16 个半音）铺开迷你定音键盘，覆盖低音 6、7 到高音 1'、2'。
+  const base = Math.max(48, Math.min(60, cueTonic - 3));
+  const keys: PitchCueKey[] = [];
+  for (let midi = base; midi <= base + 17; midi += 1) {
+    const pc = ((midi % 12) + 12) % 12;
+    const rel = (((midi - cueTonic) % 12) + 12) % 12;
+    const octDiff = Math.floor((midi - cueTonic) / 12);
+    const baseDeg = MAJOR_SCALE_OFFSETS.get(rel) ?? null;
+    const degreeLabel = baseDeg
+      ? `${baseDeg}${octDiff > 0 ? "'".repeat(octDiff) : octDiff < 0 ? ",".repeat(-octDiff) : ""}`
+      : null;
+    keys.push({
+      midi,
+      noteLabel: midiPitchLabel(midi),
+      degreeLabel,
+      isBlack: SHARP_PCS.has(pc),
+      isTonic: rel === 0,
+      isTriad: rel === 0 || rel === 4 || rel === 7,
+      isFirstNote: midi === firstNoteMidi,
+    });
+  }
+
+  return {
+    tonicMidi: cueTonic,
+    keyLabel: transposedKeyLabel(melody.key, melody.tonicMidi, pitchShift),
+    triadMidis,
+    firstNoteMidi,
+    firstNoteLabel,
+    keys,
+  };
+}
+
+/** 难点小节四步过关：拍节奏 → 慢唱谱 → 原速跟唱 → 伴奏过关。 */
+export type DrillStepId = "rhythm" | "slow" | "follow" | "accomp";
+
+export const DRILL_STEPS: ReadonlyArray<{ id: DrillStepId; index: number; label: string; tip: string }> = [
+  { id: "rhythm", index: 1, label: "拍节奏", tip: "只听节拍器与节奏拍点，先稳住切分、附点和休止" },
+  { id: "slow", index: 2, label: "慢唱谱", tip: "0.75× 放慢速度并隐藏歌词，专注唱准简谱音高" },
+  { id: "follow", index: 3, label: "原速跟唱", tip: "恢复原速与原唱词谱，带全班连贯唱熟" },
+  { id: "accomp", index: 4, label: "伴奏过关", tip: "切到纯伴奏并留首字提示，检验独立演唱" },
+];
+
+export function drillStepConfig(step: DrillStepId, melodyBpm: number, hasVocal: boolean, hasLyrics: boolean): {
+  rhythmOnly: boolean;
+  vocalRate: VocalRate;
+  tempo: number;
+  vocalMix: VocalMix;
+  lyricMode: "show" | "hide" | "recite" | "blank";
+  countIn: boolean;
+} {
+  if (step === "rhythm") {
+    return {
+      rhythmOnly: true,
+      vocalRate: 1,
+      tempo: Math.max(48, Math.round(melodyBpm * 0.9)),
+      vocalMix: "lead",
+      lyricMode: hasLyrics ? "show" : "hide",
+      countIn: true,
+    };
+  }
+  if (step === "slow") {
+    return {
+      rhythmOnly: false,
+      vocalRate: 0.75,
+      tempo: Math.max(44, Math.round(melodyBpm * 0.75)),
+      vocalMix: "lead",
+      lyricMode: "hide",
+      countIn: false,
+    };
+  }
+  if (step === "follow") {
+    return {
+      rhythmOnly: false,
+      vocalRate: 1,
+      tempo: melodyBpm,
+      vocalMix: "lead",
+      lyricMode: "show",
+      countIn: false,
+    };
+  }
+  return {
+    rhythmOnly: false,
+    vocalRate: 1,
+    tempo: melodyBpm,
+    vocalMix: hasVocal ? "accomp" : "lead",
+    lyricMode: hasLyrics ? "recite" : "show",
+    countIn: true,
+  };
+}
+
+/** 上课模式翻页笔映射：翻页模式（常规 PPT 翻页） vs 教唱模式（有乐谱时 PageDown/PageUp 控制教唱）。 */
+export type ClickerMode = "slide" | "teach";
+export type ClickerAction = "forward" | "back" | "toggle-play" | "follow-next" | "follow-repeat" | "pitch-cue";
+
+export function resolveClickerAction(
+  key: "PageDown" | "PageUp",
+  mode: ClickerMode,
+  ctx: { hasPlayer: boolean; followActive: boolean },
+): ClickerAction {
+  if (mode !== "teach" || !ctx.hasPlayer) {
+    return key === "PageDown" ? "forward" : "back";
+  }
+  if (ctx.followActive) {
+    return key === "PageDown" ? "follow-next" : "follow-repeat";
+  }
+  return key === "PageDown" ? "toggle-play" : "pitch-cue";
+}
 
 /** 移调后的调号显示：原调保留教材写法，移调后给出新调名与半音差。 */
 export function transposedKeyLabel(originalKey: string, tonicMidi: number, shift: number): string {
@@ -115,10 +313,10 @@ export function detectHorizontalSwipe(dx: number, dy: number, elapsedMs: number)
   return dx < 0 ? 1 : -1;
 }
 
-/** 歌词背唱挖空：每小节保留第一个汉字作为起词提示，其余汉字替换为下划线，标点保留。 */
-export function maskLyricForRecite(lyric: string | undefined, keepHint: boolean): string {
+/** 歌词背唱挖空：keepHint=true 保留起词提示；blindAll=true 时连首字一并挖空，标点保留。 */
+export function maskLyricForRecite(lyric: string | undefined, keepHint: boolean, blindAll = false): string {
   if (!lyric) return "\u00A0";
-  if (keepHint) return lyric;
+  if (keepHint && !blindAll) return lyric;
   return lyric.replace(/[\p{Script=Han}A-Za-z0-9]/gu, "＿");
 }
 

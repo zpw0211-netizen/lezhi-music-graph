@@ -10,7 +10,7 @@ import { MelodySet } from "./MelodyPlayer";
 import { AnnotationLayer, AnnotationToolbar, BlackoutCurtain, KnowledgeDrawer, LocalMediaDock, PodiumToolkit, TeleprompterCard, type ClassroomKnowledgePoint, type LocalMediaItem, type PenKind, type Stroke } from "./ClassroomExtras";
 import { applySlideOrder, compressSlideImage, createCustomSlide, downloadLessonPrepPack, exportClassroomSummaryPng, moveSlideKey, parseLessonPrepPack, serializeLessonPrepPack, type CustomSlide } from "../../lib/lesson/classroom-export";
 import { buildPptxBytes, downloadPptx, type PptxSlideSpec } from "../../lib/lesson/pptx-export";
-import { detectHorizontalSwipe } from "../../lib/lesson/classroom-helpers";
+import { detectHorizontalSwipe, resolveClickerAction, type ClickerMode } from "../../lib/lesson/classroom-helpers";
 import { deleteStoredMedia, inferMediaRole, listStoredMedia, saveStoredMedia, updateStoredMediaRole, type MediaRole } from "../../lib/lesson/local-media-store";
 import type { Melody } from "../../lib/lesson/melodies";
 import { WorkbenchIcon } from "../WorkbenchIcon";
@@ -89,6 +89,14 @@ const SCORE_STAGES: Array<{ key: StageKey; name: string; theme: string; minutes:
 ];
 // 课堂模式是老师的习惯，所有课共用一个设置；新用户默认进入最贴近常态课的“常规课”。
 const MODEL_KEY = "yapu-lesson-model";
+const CLICKER_KEY = "yapu-clicker-mode";
+const readClickerMode = (): ClickerMode => {
+  try {
+    return window.localStorage.getItem(CLICKER_KEY) === "teach" ? "teach" : "slide";
+  } catch {
+    return "slide";
+  }
+};
 const readModel = (): Model => {
   try {
     const raw = window.localStorage.getItem(MODEL_KEY);
@@ -240,6 +248,19 @@ export function ReflectivePresent({
   const [blackout, setBlackout] = useState(false);
   const blackoutRef = useRef(false);
   useEffect(() => { blackoutRef.current = blackout; }, [blackout]);
+  const [clickerMode, setClickerModeState] = useState<ClickerMode>(readClickerMode);
+  const clickerModeRef = useRef<ClickerMode>(clickerMode);
+  useEffect(() => { clickerModeRef.current = clickerMode; }, [clickerMode]);
+  const toggleClickerMode = useCallback(() => {
+    setClickerModeState((prev) => {
+      const next: ClickerMode = prev === "teach" ? "slide" : "teach";
+      try { window.localStorage.setItem(CLICKER_KEY, next); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuOpenRef = useRef(false);
+  useEffect(() => { moreMenuOpenRef.current = moreMenuOpen; }, [moreMenuOpen]);
   const highlightedBars = useMemo(
     () => (highlightedPointName ? (knowledgePoints.find((pt) => pt.name === highlightedPointName)?.bars ?? []) : []),
     [highlightedPointName, knowledgePoints],
@@ -758,7 +779,10 @@ export function ReflectivePresent({
     toolsWereOpen.current = toolsOpen;
   }, [toolsOpen]);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const activePlayer = useCallback(() => stageRef.current?.querySelector<HTMLElement>(".melody-player") ?? null, []);
   const togglePlayback = useCallback(() => { stageRef.current?.querySelector<HTMLButtonElement>(".melody-play")?.click(); }, []);
+  const triggerStageVocalMix = useCallback(() => { activePlayer()?.dispatchEvent(new CustomEvent("yapu:cycle-vocal-mix")); }, [activePlayer]);
+  const triggerStagePitchCue = useCallback(() => { activePlayer()?.dispatchEvent(new CustomEvent("yapu:pitch-cue")); }, [activePlayer]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -769,9 +793,11 @@ export function ReflectivePresent({
       }
       if (target?.closest("textarea, input, [contenteditable=true]")) { if (event.key === "Escape") target.blur(); return; }
       const onWidget = Boolean(target?.closest("button, select, a, summary, audio, video"));
+      const noMods = !event.ctrlKey && !event.metaKey && !event.altKey;
       if (event.key === "Escape") {
         event.preventDefault();
         if (blackoutRef.current) setBlackout(false);
+        else if (moreMenuOpenRef.current) setMoreMenuOpen(false);
         else if (annotatingRef.current) setAnnotating(false);
         else if (knowledgeOpenRef.current) setKnowledgeOpen(false);
         else if (podiumOpenRef.current) setPodiumOpen(false);
@@ -779,17 +805,39 @@ export function ReflectivePresent({
         else if (teleprompterOpenRef.current) setTeleprompterOpen(false);
         else closeRef.current();
       }
-      else if ((event.key === "b" || event.key === "B") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      else if ((event.key === "b" || event.key === "B") && noMods) {
         event.preventDefault();
         setBlackout((on) => !on);
       }
-      else if (["ArrowRight", "PageDown"].includes(event.key) && !blackoutRef.current) { event.preventDefault(); forward(); }
-      else if (["ArrowLeft", "PageUp"].includes(event.key) && !blackoutRef.current) { event.preventDefault(); back(); }
+      else if ((event.key === "v" || event.key === "V") && noMods && !blackoutRef.current) {
+        const player = activePlayer();
+        if (player) { event.preventDefault(); player.dispatchEvent(new CustomEvent("yapu:cycle-vocal-mix")); }
+      }
+      else if ((event.key === "p" || event.key === "P") && noMods && !blackoutRef.current) {
+        const player = activePlayer();
+        if (player) { event.preventDefault(); player.dispatchEvent(new CustomEvent("yapu:pitch-cue")); }
+      }
+      else if ((event.key === "PageDown" || event.key === "PageUp") && !blackoutRef.current) {
+        event.preventDefault();
+        const player = activePlayer();
+        const action = resolveClickerAction(event.key, clickerModeRef.current, {
+          hasPlayer: Boolean(player),
+          followActive: player?.getAttribute("data-follow-active") === "1",
+        });
+        if (action === "forward") forward();
+        else if (action === "back") back();
+        else if (action === "toggle-play") togglePlayback();
+        else if (action === "follow-next") player?.dispatchEvent(new CustomEvent("yapu:follow-next"));
+        else if (action === "follow-repeat") player?.dispatchEvent(new CustomEvent("yapu:follow-repeat"));
+        else if (action === "pitch-cue") player?.dispatchEvent(new CustomEvent("yapu:pitch-cue"));
+      }
+      else if (event.key === "ArrowRight" && !blackoutRef.current) { event.preventDefault(); forward(); }
+      else if (event.key === "ArrowLeft" && !blackoutRef.current) { event.preventDefault(); back(); }
       else if (event.key === " " && !onWidget) { event.preventDefault(); togglePlayback(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [back, forward, togglePlayback, closeTools]);
+  }, [activePlayer, back, forward, togglePlayback, closeTools]);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const canFullscreen = typeof document !== "undefined" && document.fullscreenEnabled;
@@ -1201,6 +1249,19 @@ export function ReflectivePresent({
       />
     )}
     {blackout && <BlackoutCurtain workName={work} onDismiss={() => setBlackout(false)} />}
+    {moreMenuOpen && (
+      <div className="present-more-popover" role="group" aria-label="更多课堂工具">
+        {knowledgePoints.length > 0 && <button type="button" aria-pressed={knowledgeOpen} onClick={() => { setKnowledgeOpen((on) => !on); setMoreMenuOpen(false); }}>知识点速查</button>}
+        <button type="button" aria-pressed={teleprompterOpen} onClick={() => { setTeleprompterOpen((on) => !on); setMoreMenuOpen(false); }}>教师提词卡</button>
+        <button type="button" aria-pressed={mediaOpen} onClick={() => { setMediaOpen((on) => !on); setMoreMenuOpen(false); }}>{localMedia.length ? `本地音视频 (${localMedia.length})` : "挂载本地音视频"}</button>
+        <button type="button" aria-pressed={blackout} onClick={() => { setBlackout((on) => !on); setMoreMenuOpen(false); }}>黑屏纯听（B）</button>
+        <button type="button" aria-pressed={clickerMode === "teach"} onClick={toggleClickerMode} title="翻页笔模式：教唱模式下 PageDown=播停/下一句、PageUp=给起音/重唱本句；方向键始终翻页">
+          {clickerMode === "teach" ? "✓ 翻页笔：教唱控制" : "翻页笔：常规翻页"}
+        </button>
+        <button type="button" aria-pressed={preparing} onClick={() => { togglePreparing(); setMoreMenuOpen(false); }}>{preparing ? "完成备课" : "进入备课"}</button>
+        {canFullscreen && <button type="button" onClick={() => { toggleFullscreen(); setMoreMenuOpen(false); }}>{isFullscreen ? "退出全屏" : "全屏授课"}</button>}
+      </div>
+    )}
     <footer className="present-bar">
       <span>{work} · {LESSON_KINDS[kind]}</span>
       <div className="present-model" role="radiogroup" aria-label="课堂模式">{(Object.keys(MODELS) as Model[]).map((key) => <button key={key} type="button" role="radio" aria-checked={model === key} className={model === key ? "is-active" : ""} onClick={() => setModel(key)}>{key === "regular" ? "常规课" : key === "score" ? "讲谱" : "反思型"}</button>)}</div>
@@ -1208,14 +1269,17 @@ export function ReflectivePresent({
         className={`${index === current ? "active" : ""}${hidden.has(item.key) ? " is-hidden" : ""}`} aria-label={`第 ${index + 1} 页 ${item.title}`} aria-current={index === current ? "step" : undefined}
         style={{ "--i": index } as CSSProperties} onClick={() => goTo(index)} />)}</nav>
       <div className="present-nav">
-        {knowledgePoints.length > 0 && <button type="button" aria-pressed={knowledgeOpen} title="课上速查本课知识点讲解与谱面出现小节" onClick={() => setKnowledgeOpen((on) => !on)}>知识点</button>}
-        <button type="button" aria-pressed={teleprompterOpen} title="打开教师提词卡与大屏大字开关" onClick={() => setTeleprompterOpen((on) => !on)}>提词</button>
+        {Boolean(melody?.length) && /^(r-first|r-elements|r-learn|r-practice|s-score|perceive|practice)$/.test(slide.key) && <>
+          <button type="button" className="is-touch-action" title="底栏快速播放/暂停（空格）" onClick={togglePlayback}>播/停</button>
+          <button type="button" className="is-touch-action" title="原唱 / 轻伴唱 / 纯伴奏不断流热切（快捷键 V）" onClick={triggerStageVocalMix}>原/伴</button>
+          <button type="button" className="is-touch-action" title="一键给起音：1-3-5 → 首音（快捷键 P）" onClick={triggerStagePitchCue}>起音</button>
+        </>}
+        {clickerMode === "teach" && <button type="button" className="is-clicker-badge" title="当前翻页笔控制教唱（PageDown 播停/下一句，PageUp 起音/重来），点此切回翻页" onClick={toggleClickerMode}>笔控教唱</button>}
         <button type="button" aria-pressed={annotating} title="在乐谱或课件上直接画线圈重点" onClick={() => setAnnotating((on) => !on)}>画笔</button>
-        <button type="button" aria-pressed={mediaOpen} title="挂载本机原曲 MP3/伴奏/视频（本机持久化绑定本课）" onClick={() => setMediaOpen((on) => !on)}>{localMedia.length ? `音视频(${localMedia.length})` : "音视频"}</button>
         <button type="button" aria-pressed={podiumOpen} title="讲台工具：节拍器、定音琴键、动态指挥与柯尔文手势、倒计时、点名" onClick={() => setPodiumOpen((on) => !on)}>讲台</button>
-        <button type="button" aria-pressed={blackout} title="黑屏纯听（快捷键 B），用于闭眼聆听，不中断播放" onClick={() => setBlackout((on) => !on)}>黑屏</button>
-        <button type="button" aria-pressed={preparing} onClick={togglePreparing}>{preparing ? "完成备课" : "备课"}</button>
-        {canFullscreen && <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? "退出全屏" : "进入全屏"}>{isFullscreen ? "取消全屏" : "全屏"}</button>}
+        <button type="button" className={`present-more-btn${moreMenuOpen ? " is-open" : ""}`} aria-expanded={moreMenuOpen} title="更多课堂功能（知识点、提词卡、音视频、黑屏、翻页笔、备课、全屏）" onClick={() => setMoreMenuOpen((on) => !on)}>
+          更多{localMedia.length || preparing ? " ·" : ""}
+        </button>
         <button type="button" onClick={back} aria-label="上一段"><WorkbenchIcon name="left" /><span>上一段</span></button>
         <button type="button" className="is-next" onClick={forward} aria-label="下一段"><span>下一段</span><WorkbenchIcon name="right" /></button>
         <button type="button" onClick={onClose}>退出</button>
