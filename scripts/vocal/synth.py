@@ -39,6 +39,9 @@ load_phrases_dict({
     "重新": [["chóng"], ["xīn"]], "银行": [["yín"], ["háng"]], "一行": [["yì"], ["háng"]],
     "调皮": [["tiáo"], ["pí"]], "曲调": [["qǔ"], ["diào"]], "歌曲": [["gē"], ["qǔ"]],
     "山歌": [["shān"], ["gē"]], "了解": [["liǎo"], ["jiě"]], "得到": [["dé"], ["dào"]],
+    # T171 Sushao corpus: contextual readings in opera, classical verse and local lyrics.
+    "行当": [["háng"], ["dāng"]], "县貆": [["xuán"], ["huán"]],
+    "奔流长": [["bēn"], ["liú"], ["cháng"]], "朝看": [["zhāo"], ["kàn"]],
     # 2026-11-16 pronunciation audit of every published vocal
     "万里长": [["wàn"], ["lǐ"], ["cháng"]], "蜀道长": [["shǔ"], ["dào"], ["cháng"]], "遄行": [["chuán"], ["xíng"]],
     "长途": [["cháng"], ["tú"]], "长向": [["cháng"], ["xiàng"]], "长蓝": [["cháng"], ["lán"]], "江水长": [["jiāng"], ["shuǐ"], ["cháng"]],
@@ -78,7 +81,7 @@ load_phrases_dict({
 })
 # 地 after an adverb is the particle de (自由地飞翔), unless it starts 地方/地球…
 ADVERB_DE = {"自由", "永远", "深深", "快乐", "满满", "多么", "愉快", "忧愁", "一样", "认真", "这样", "好好", "快活", "辛勤", "冰冷",
-             "声声", "甜蜜", "尽情", "一步", "不停", "默默", "吞吞", "欢乐", "实实", "真心", "隆隆", "留恋", "如愿", "啦啦"}
+             "声声", "甜蜜", "尽情", "一步", "不停", "默默", "吞吞", "欢乐", "实实", "真心", "隆隆", "留恋", "如愿", "啦啦", "攒劲"}
 
 
 def fix_readings(han, readings):
@@ -86,7 +89,9 @@ def fix_readings(han, readings):
     out = list(readings)
     for i, ch in enumerate(han):
         prev2, nxt = han[max(0, i - 2):i], han[i + 1:i + 2]
-        if ch == "地" and nxt not in ("方", "球", "区", "图", "带", "域", "盘", "位", "上", "下", "里") and (
+        if ch == "行" and han[i:i + 2] == "行当":
+            out[i] = "hang"
+        elif ch == "地" and nxt not in ("方", "球", "区", "图", "带", "域", "盘", "位", "上", "下", "里") and (
                 prev2 in ADVERB_DE or (len(prev2) == 2 and prev2[0] == prev2[1])):
             out[i] = "de"
         elif ch == "似" and nxt != "的":
