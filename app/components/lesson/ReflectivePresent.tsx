@@ -36,6 +36,7 @@ type Slide = { key: string; stage: StageKey; step: string; title: string; steps:
 type Saved = { kind?: LessonKind; hidden?: string[]; edits?: Record<string, string>; skin?: SkinKey | "none"; syncedFromPlanAt?: string; boardNote?: string; customSlides?: CustomSlide[]; order?: string[]; compact?: boolean };
 
 const STORAGE_PREFIX = "yapu-reflective:";
+const EMPTY_STROKES: Stroke[] = [];
 
 // 按词断行：投影上一个词不拆到两行（“歌/曲”“自/己”），标点跟着前后的词走。浏览器没有 Intl.Segmenter 时原样输出。
 const SEGMENTER = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("zh-CN", { granularity: "word" }) : null;
@@ -45,8 +46,11 @@ const TRAILERS = /^[\s，。、；：？！》”’）)」』】〉…—·/]+$
 const HAN = /^\p{Script=Han}$/u;
 const ASCII_END = /[!-~]$/;
 const ASCII_START = /^[!-~]/;
+const PHRASED_CACHE = new Map<string, ReactNode>();
 function phrased(value: string): ReactNode {
   if (!SEGMENTER) return value;
+  const cached = PHRASED_CACHE.get(value);
+  if (cached !== undefined) return cached;
   const words: string[] = [];
   let opener = "";
   for (const { segment } of SEGMENTER.segment(value)) {
@@ -68,11 +72,14 @@ function phrased(value: string): ReactNode {
   }
   // 引号、书名号里的词是这句话的关键（作品名、要做的动作、要唱的词），用阶段色标出。
   let quoted = false;
-  return words.map((word, index) => {
+  const nodes = words.map((word, index) => {
     const key = quoted || /[《“「]/.test(word);
     for (const char of word) { if (/[《“「]/.test(char)) quoted = true; else if (/[》”」]/.test(char)) quoted = false; }
     return <span key={index} className={key ? "reflect-word is-key" : "reflect-word"}>{word}</span>;
   });
+  if (PHRASED_CACHE.size > 300) PHRASED_CACHE.clear();
+  PHRASED_CACHE.set(value, nodes);
+  return nodes;
 }
 type Model = "regular" | "score" | "reflective";
 const MODELS: Record<Model, string> = { regular: "常规课", score: "极简讲谱", reflective: "反思型课堂" };
@@ -808,61 +815,58 @@ export function ReflectivePresent({
   const stage = stages[stageIndex];
 
 
-  // 内容自适应：高于舞台时等比缩小（下限 0.5），仍放不下则由舞台滚动。
+  // 内容自适应：在首帧绘制前同步量一次并直接写 DOM zoom，零二次 React 重渲染、零动画中途跳帧。
   const fitRef = useRef<HTMLDivElement | null>(null);
-  const [fit, setFit] = useState(1);
-  const appliedFit = useRef(1);
   const slideKey = slide.key;
   const step = position.step;
   useLayoutEffect(() => {
     const stageEl = stageRef.current, content = fitRef.current;
     if (!stageEl || !content) return;
-    let raf = 0, settle = 0, settleFrame = 0, ceiling = 1.01, lastAvail = 0;
-    const measure = () => {
-      const style = getComputedStyle(stageEl);
-      const avail = stageEl.clientHeight - parseFloat(style.paddingTop || "0") - parseFloat(style.paddingBottom || "0");
+    let raf = 0;
+    const applyFit = () => {
+      const avail = stageEl.clientHeight;
       if (!(avail > 0)) return;
-      // 舞台本身变了（全屏、拉窗口）就重新来过。
-      if (Math.abs(avail - lastAvail) > 1) { ceiling = 1.01; settle = 0; lastAvail = avail; }
-      const rect = content.getBoundingClientRect();
-      // 按页面上实际生效的缩放换算（setFit 还没提交时 appliedFit 已经是新值）。
-      const shown = parseFloat(content.style.zoom) || 1;
-      const natural = rect.height / shown;
+      // 先在原比例下同步测量自然高度（发生在浏览器 paint 之前，肉眼无闪跳）。
+      content.style.zoom = "";
+      const natural = content.offsetHeight;
       if (!(natural > 0)) return;
-      // 缩小后文字换行变少、高度变矮，算出来又想放大，放大后又放不下，会在两个大小之间来回跳。
-      // 所以量到某个大小放不下，就记下来，这一页以后不再回到这么大。
-      if (rect.height > avail + 1) ceiling = Math.min(ceiling, shown);
-      const target = Math.max(0.5, Math.min(1, (avail - 12) / natural, ceiling - 0.01));
-      const current = appliedFit.current;
-      const changed = Math.abs(target - current) > 0.01;
-      // 放得下时不出滚动条：进场动画的位移会让舞台短暂溢出，滚动条一闪会把内容挤动一下。
-      // 缩放后文字会重新换行、高度跟着变，所以不改缩放时按实际高度判断，放不下就留滚动条，免得底边被裁掉。
-      stageEl.style.overflowY = (changed ? natural * target : rect.height) <= avail ? "hidden" : "";
-      if (changed) {
-        appliedFit.current = target;
-        setFit(target);
-        // 缩放生效后下一帧再量一次（最多几次），直到稳定。
-        cancelAnimationFrame(settleFrame);
-        if (settle++ < 4) settleFrame = requestAnimationFrame(() => measure());
+      if (natural <= avail) {
+        stageEl.style.overflowY = "hidden";
+        return;
       }
+      let target = Math.max(0.5, Math.min(1, (avail - 12) / natural));
+      content.style.zoom = String(target);
+      // 缩小后文字可能变少换行，如仍略溢出再同步收紧一次，杜绝多帧 rAF 抖动。
+      const afterHeight = content.getBoundingClientRect().height;
+      if (afterHeight > avail + 1) {
+        target = Math.max(0.5, target * ((avail - 12) / afterHeight));
+        content.style.zoom = String(target);
+      }
+      const finalHeight = content.getBoundingClientRect().height;
+      stageEl.style.overflowY = finalHeight <= avail + 1 ? "hidden" : "";
     };
-    measure();
-    // 统一在 rAF 里重算缩放，避免 ResizeObserver 回调内同步 flushSync 触发 ResizeObserver loop 警告。
+    applyFit();
+    // 仅监听舞台视口尺寸变化（窗口缩放/全屏切换），不在翻页动画期间重复触发。
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => measure());
+      raf = requestAnimationFrame(applyFit);
     });
-    observer.observe(content);
     observer.observe(stageEl);
-    return () => { observer.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(settleFrame); };
-  }, [slideKey, step, preparing]);
+    return () => { observer.disconnect(); cancelAnimationFrame(raf); };
+  }, [slideKey, step, preparing, compact]);
 
-  // 进入上课模式就把各页要用的图（谱例、情境图、主题图）先取回来，翻到那一页时图已在手，版面不会先矮后高地跳一下。
+  // 进入上课模式就把各页要用的图（谱例、情境图、主题图）先拉回并预解码到 GPU/位图缓存，翻页零解码卡顿。
   const preloadList = [artUrl, ...scores.map((score) => assetUrl(score.url)),
     ...slides.map((item) => (item.art ? (slotArt && SKIN_SLOTS.has(item.art) ? sharedAssetUrl(slotArt) : assetUrl(`art/lesson/${item.art}.webp`)) : ""))].filter(Boolean).join("\n");
   const preloaded = useRef<HTMLImageElement[]>([]);
   useEffect(() => {
-    preloaded.current = [...new Set(preloadList.split("\n").filter(Boolean))].map((url) => { const image = new Image(); image.decoding = "async"; image.src = url; return image; });
+    preloaded.current = [...new Set(preloadList.split("\n").filter(Boolean))].map((url) => {
+      const image = new Image();
+      image.decoding = "async";
+      image.src = url;
+      void image.decode?.().catch(() => {});
+      return image;
+    });
     return () => { preloaded.current = []; };
   }, [preloadList]);
 
@@ -1130,12 +1134,12 @@ export function ReflectivePresent({
         {slide.art && (slotArt && SKIN_SLOTS.has(slide.art)
           ? <Picture className="reflect-art is-skin" src={sharedAssetUrl(slotArt)} art={skin ?? `work-${workId}`} />
           : <Picture className="reflect-art" src={assetUrl(`art/lesson/${slide.art}.webp`)} art={slide.art} />)}
-        <div className="present-fit" ref={fitRef} style={fit === 1 ? undefined : { zoom: fit }}>{slide.render(Math.min(position.step, slide.steps - 1))}</div>
+        <div className="present-fit" ref={fitRef}>{slide.render(Math.min(position.step, slide.steps - 1))}</div>
       </div>
       <AnnotationLayer
         active={annotating}
         pen={pen}
-        strokes={strokesBySlide[slide.key] ?? []}
+        strokes={strokesBySlide[slide.key] ?? EMPTY_STROKES}
         onStrokesChange={(next) => setStrokesBySlide((prev) => ({ ...prev, [slide.key]: next }))}
       />
     </div>
@@ -1233,10 +1237,10 @@ export function ReflectivePresent({
   </div>;
 }
 
-// 课件插图与谱例都是静态导出的现成图片，不经过 next/image。
+// 课件插图与谱例都是静态导出的现成图片，不经过 next/image；显式 async 解码避免翻页首帧阻塞。
 function Picture({ src, alt = "", className, art }: { src: string; alt?: string; className?: string; art?: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className={className} src={src} alt={alt} data-art={art} />;
+  return <img className={className} src={src} alt={alt} data-art={art} decoding="async" />;
 }
 
 // 本阶段计时：换阶段时组件重建，从 0 开始，对照模板建议时长；超时变色提醒。

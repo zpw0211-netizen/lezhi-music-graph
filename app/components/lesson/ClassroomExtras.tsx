@@ -32,9 +32,21 @@ export function AnnotationLayer({
   const strokesRef = useRef(strokes);
   useEffect(() => { strokesRef.current = strokes; }, [strokes]);
 
+  const activeRef = useRef(active);
+  useEffect(() => { activeRef.current = active; }, [active]);
+
   const redraw = useCallback((list: Stroke[], draft?: Stroke | null) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const all = draft ? [...list, draft] : list;
+    // 未开启画笔且本页无笔迹时，释放/跳过全屏高分屏画布重绘，避免翻页卡帧。
+    if (!activeRef.current && all.length === 0) {
+      if (canvas.width !== 0 || canvas.height !== 0) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      return;
+    }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const dpr = window.devicePixelRatio || 1;
@@ -47,7 +59,6 @@ export function AnnotationLayer({
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const all = draft ? [...list, draft] : list;
     for (const stroke of all) {
       if (stroke.points.length < 2) continue;
       ctx.save();
@@ -76,12 +87,20 @@ export function AnnotationLayer({
 
   useEffect(() => {
     redraw(strokes);
+  }, [active, strokes, redraw]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const observer = new ResizeObserver(() => redraw(strokesRef.current, drawing.current));
+    let raf = 0;
+    const observer = new ResizeObserver(() => {
+      if (!activeRef.current && strokesRef.current.length === 0) return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => redraw(strokesRef.current, drawing.current));
+    });
     observer.observe(canvas);
-    return () => observer.disconnect();
-  }, [strokes, redraw]);
+    return () => { observer.disconnect(); cancelAnimationFrame(raf); };
+  }, [redraw]);
 
   const norm = (event: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
     const rect = event.currentTarget.getBoundingClientRect();

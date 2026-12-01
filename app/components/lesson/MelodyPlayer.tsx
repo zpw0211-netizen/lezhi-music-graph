@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { displayMeter, midiOf, notation } from "../../lib/lesson/melodies";
 import type { Melody, MelodyNote } from "../../lib/lesson/melodies";
@@ -370,10 +370,13 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     return () => window.removeEventListener(VOCAL_PLAYBACK_STARTED, stop);
   }, [stop]);
   // Keep the existing even-grid layout for jianpu; staff systems lay themselves out from the measured width.
-  useEffect(() => {
+  // 首帧绘制前同步量一次列数，避免翻到“难点突破/讲谱”页时 4 列→8 列闪跳掉帧。
+  useLayoutEffect(() => {
     const score = scoreRef.current;
     if (!score) return;
+    let raf = 0;
     const fit = () => {
+      if (!(score.clientWidth > 0)) return;
       const voice = score.querySelector<HTMLElement>(".melody-voice");
       const notePx = (voice ? parseFloat(getComputedStyle(voice).fontSize) || 20 : 20) / fitRef.current;
       const style = getComputedStyle(score);
@@ -393,9 +396,12 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       setNoteFit(scale);
     };
     fit();
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(fit);
+    });
     observer.observe(score);
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); cancelAnimationFrame(raf); };
   }, [notationStyle, melody.bars.length, widestBar, view]);
 
   // Jianpu ties and slurs: measured from the laid-out digits, so they follow the row wrapping.

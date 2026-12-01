@@ -171,9 +171,9 @@
    顶部对齐，滚动从顶部开始；不会出现 align-items:center 那种
    顶部溢出不可达。内边距放在内容包层上——滚动容器自身无 padding，
    scrollHeight 不会把 padding-bottom 记成虚假的 6px 可滚动量。 */
-.present-stage { flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:safe center; overflow:auto; overscroll-behavior:contain; animation:present-in var(--motion-slow) var(--ease-out); }
-.present-fit { flex:0 0 auto; padding:3vh 5vw; }
-@keyframes present-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+.present-stage { flex:1; min-height:0; display:flex; flex-direction:column; align-items:center; justify-content:safe center; overflow:auto; overscroll-behavior:contain; contain:layout style paint; }
+.present-fit { flex:0 0 auto; padding:3vh 5vw; will-change:opacity, transform; animation:present-in .18s cubic-bezier(.22,1,.36,1) both; }
+@keyframes present-in { from { opacity:0; transform:translate3d(0, 6px, 0); } to { opacity:1; transform:translate3d(0, 0, 0); } }
 .present h2 { margin:0 0 2.4vh; font-family:var(--font-display); font-size:clamp(28px,3.4vw,48px); font-weight:600; color:var(--brand-sprout-deep); }
 .present-cover { text-align:center; }
 .present-cover small { font-size:clamp(16px,1.6vw,24px); color:var(--text-secondary); }
