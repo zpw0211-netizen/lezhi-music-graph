@@ -171,14 +171,14 @@ export function conductingPathD(meter: ConductingMeter): string {
   return cmds.join(" ");
 }
 
-/** 柯达伊柯尔文手势（1 do → i do'），含高度位置、手型要领与对应 C 大调 MIDI 音高。 */
+/** 柯达伊柯尔文手势（1 do → 高音 1 do'），对照人音版/人教版中小学音乐教材标准：含身体高度、手型要领与对应 C 大调 MIDI 音高。 */
 export const CURWEN_SIGNS: CurwenSign[] = [
-  { id: "do", degree: "1", solfege: "do", midi: 60, color: "#C83E32", heightLabel: "腰间", postureTip: "轻握实拳，掌心向下，稳重落地", level: 0 },
-  { id: "re", degree: "2", solfege: "re", midi: 62, color: "#D97724", heightLabel: "小腹上方", postureTip: "五指并拢斜掌向上约 45°，有上行趋势", level: 1 },
-  { id: "mi", degree: "3", solfege: "mi", midi: 64, color: "#C99A1E", heightLabel: "胃部 / 胸下", postureTip: "五指并拢平掌向下，平稳舒展", level: 2 },
-  { id: "fa", degree: "4", solfege: "fa", midi: 65, color: "#2D8A56", heightLabel: "胸口微下", postureTip: "轻握拳、大拇指向下指，表现向下倾向", level: 3 },
-  { id: "sol", degree: "5", solfege: "sol", midi: 67, color: "#25788C", heightLabel: "胸口正前", postureTip: "五指并拢侧立手掌，掌心面向自己", level: 4 },
-  { id: "la", degree: "6", solfege: "la", midi: 69, color: "#4C62A6", heightLabel: "双肩之间", postureTip: "手腕微弓放松下垂，指尖自然向下", level: 5 },
-  { id: "ti", degree: "7", solfege: "ti", midi: 71, color: "#80499B", heightLabel: "下巴前", postureTip: "轻握拳、食指斜向上指，强烈指向高音 do", level: 6 },
-  { id: "do2", degree: "1'", solfege: "do'", midi: 72, color: "#AF4236", heightLabel: "额头前", postureTip: "高音 do：轻握实拳举至额前，明亮圆满", level: 7 },
+  { id: "do", degree: "1", solfege: "do", midi: 60, color: "#C83E32", heightLabel: "腰间", postureTip: "轻握实拳，拳心向下、拇指收于拳侧，稳重落地", level: 0 },
+  { id: "re", degree: "2", solfege: "re", midi: 62, color: "#D97724", heightLabel: "小腹上方", postureTip: "五指并拢伸直，掌心斜向下，手掌斜向上方约 45°", level: 1 },
+  { id: "mi", degree: "3", solfege: "mi", midi: 64, color: "#C99A1E", heightLabel: "胸下 / 胃前", postureTip: "五指并拢伸直，手掌水平放平、掌心朝下，平稳舒展", level: 2 },
+  { id: "fa", degree: "4", solfege: "fa", midi: 65, color: "#2D8A56", heightLabel: "胸口微下", postureTip: "四指轻握拳，大拇指伸出垂直向下指，表现向 mi 的下行倾向", level: 3 },
+  { id: "sol", degree: "5", solfege: "sol", midi: 67, color: "#25788C", heightLabel: "胸口正前", postureTip: "五指并拢水平侧立伸出，大拇指朝上、小指朝下，掌心面向自己", level: 4 },
+  { id: "la", degree: "6", solfege: "la", midi: 69, color: "#4C62A6", heightLabel: "下巴下方", postureTip: "手腕微抬拱起，五指自然放松向下垂落，柔和抒情", level: 5 },
+  { id: "si", degree: "7", solfege: "si", midi: 71, color: "#80499B", heightLabel: "眉眼附近", postureTip: "其余四指轻握拳，食指伸直斜向上指，强烈指向高音 do", level: 6 },
+  { id: "do2", degree: "1'", solfege: "do'", midi: 72, color: "#AF4236", heightLabel: "额头前", postureTip: "高音 do：同低音 do 轻握实拳，举至额前上方，明亮圆满", level: 7 },
 ];

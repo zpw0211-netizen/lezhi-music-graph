@@ -13,72 +13,165 @@ import { getPianoAudioContext, loadPianoSampler, playPianoSample, type PianoSamp
 
 const METER_LIST: ConductingMeter[] = ["2/4", "3/4", "4/4", "6/8"];
 
-/** 简洁清晰的柯尔文手势矢量图（统一 80 × 64 视口，后排学生可一眼辨认手型方向）。 */
+/** 对照人音版/人教版中小学音乐教材重绘的标准柯尔文手势矢量图（统一 112 × 88 视口，手腕与五指方向一目了然）。 */
 function CurwenHandSvg({ id, color }: { id: string; color: string }) {
+  const fill = color;
   switch (id) {
     case "do":
     case "do2":
-      // 握拳：圆润实拳 + 四指折线
+      // 握拳：左侧手腕水平伸入，圆润实拳（四指内卷 + 大拇指收贴拳面）
       return (
-        <svg viewBox="0 0 80 64" aria-hidden="true">
-          <rect x="20" y="18" width="38" height="28" rx="12" fill={color} opacity="0.16" stroke={color} strokeWidth="2.6" />
-          <path d="M24 30h30M31 20v12M40 20v12M49 20v12" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M22 36c6 6 24 6 32 0" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
-          {id === "do2" && <circle cx="40" cy="9" r="3.2" fill={color} />}
+        <svg viewBox="0 0 112 88" aria-hidden="true">
+          {/* 手腕 */}
+          <path d="M8 38 H32 V58 H8" fill={fill} fillOpacity="0.14" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          {/* 拳头主体 */}
+          <path
+            d="M32 36 C32 25, 44 22, 58 22 C74 22, 86 28, 86 43 C86 58, 76 64, 58 64 C44 64, 34 62, 32 56 Z"
+            fill={fill}
+            fillOpacity="0.18"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
+          {/* 卷曲四指指节线 */}
+          <path d="M68 25 C75 30, 76 42, 71 52 M56 24 C63 30, 64 42, 59 51 M45 26 C51 31, 52 41, 48 49" fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" />
+          {/* 大拇指收压在下方/前侧 */}
+          <path d="M36 47 C46 45, 60 46, 67 52 C68 57, 61 61, 48 60" fill={fill} fillOpacity="0.22" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          {/* 高音 do 上方高音点 */}
+          {id === "do2" && <circle cx="59" cy="11" r="4" fill={color} />}
         </svg>
       );
     case "re":
-      // 斜掌向上 45°
+      // 斜掌向上 45°：五指并拢伸直斜指右上方，掌心斜向下
       return (
-        <svg viewBox="0 0 80 64" aria-hidden="true">
-          <path d="M16 46 L54 18 L62 27 L24 54 Z" fill={color} opacity="0.16" stroke={color} strokeWidth="2.6" strokeLinejoin="round" />
-          <path d="M40 28 L54 18 M20 50 L36 38" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M52 10 l8 1 -2 8" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        <svg viewBox="0 0 112 88" aria-hidden="true">
+          {/* 手腕从左下进入 */}
+          <path d="M10 66 L32 54 L41 68 L18 80" fill={fill} fillOpacity="0.14" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          {/* 并拢斜掌 */}
+          <path
+            d="M31 54 L76 22 C82 18, 88 21, 88 25 C88 29, 85 33, 79 37 L42 66 Z"
+            fill={fill}
+            fillOpacity="0.18"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
+          {/* 并拢手指侧面轮廓线 */}
+          <path d="M56 44 L83 25 M62 49 L84 33" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" opacity="0.75" />
+          {/* 向上 45° 方向提示箭头 */}
+          <path d="M72 13 L92 11 L89 29" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.6" />
         </svg>
       );
     case "mi":
-      // 平掌水平向下
+      // 平掌水平向下：手腕与五指完全水平伸平，掌心朝下
       return (
-        <svg viewBox="0 0 80 64" aria-hidden="true">
-          <rect x="14" y="26" width="52" height="13" rx="6.5" fill={color} opacity="0.16" stroke={color} strokeWidth="2.6" />
-          <path d="M20 32.5h40" stroke={color} strokeWidth="2" strokeLinecap="round" opacity="0.7" />
-          <path d="M18 46h44" stroke={color} strokeWidth="1.8" strokeDasharray="3 4" strokeLinecap="round" opacity="0.55" />
+        <svg viewBox="0 0 112 88" aria-hidden="true">
+          {/* 水平手腕 */}
+          <path d="M8 38 H32 V52 H8" fill={fill} fillOpacity="0.14" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          {/* 水平平掌（掌背在上、掌心朝下） */}
+          <path
+            d="M32 37 H88 C95 37, 98 40, 98 44 C98 48, 94 51, 86 51 H52 C44 51, 38 53, 32 52 Z"
+            fill={fill}
+            fillOpacity="0.18"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
+          {/* 手指侧缝与内收拇指 */}
+          <path d="M62 44 H94 M38 51 C44 55, 55 55, 62 51" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" opacity="0.8" />
+          {/* 水平基准虚线 */}
+          <path d="M22 65 H96" fill="none" stroke={color} strokeWidth="1.8" strokeDasharray="4 4" strokeLinecap="round" opacity="0.5" />
         </svg>
       );
     case "fa":
-      // 握拳 + 大拇指向下
+      // 握拳 + 大拇指垂直向下指（表现向 mi 解决的下行倾向）
       return (
-        <svg viewBox="0 0 80 64" aria-hidden="true">
-          <rect x="24" y="14" width="34" height="24" rx="10" fill={color} opacity="0.16" stroke={color} strokeWidth="2.6" />
-          <path d="M32 38 v14 c0 3.5 5 4 6 0 v-14" fill={color} opacity="0.22" stroke={color} strokeWidth="2.6" strokeLinejoin="round" />
-          <path d="M35 58 l-5-5 M35 58 l5-5" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
+        <svg viewBox="0 0 112 88" aria-hidden="true">
+          {/* 手腕 */}
+          <path d="M8 28 H32 V48 H8" fill={fill} fillOpacity="0.14" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          {/* 上方四指握拳 */}
+          <path
+            d="M32 25 C34 18, 45 16, 62 16 C75 16, 84 22, 84 34 C84 44, 76 49, 64 49 H32 Z"
+            fill={fill}
+            fillOpacity="0.18"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
+          {/* 握拳四指指节 */}
+          <path d="M62 19 C69 22, 70 30, 66 38 M52 19 C58 22, 59 30, 56 38 M74 22 C79 25, 80 32, 77 39" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" />
+          {/* 前侧大拇指垂直向下伸出 */}
+          <path
+            d="M44 46 V72 C44 77, 50 79, 54 76 C57 74, 57 69, 57 62 V48"
+            fill={fill}
+            fillOpacity="0.24"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* 向下箭头提示 */}
+          <path d="M72 56 V75 M66 69 L72 76 L78 69" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.65" />
         </svg>
       );
     case "sol":
-      // 立掌（掌心面向自己）
+      // 标准 sol：五指并拢「水平侧立」伸出，大拇指在上、小指在下、掌心面向自己
       return (
-        <svg viewBox="0 0 80 64" aria-hidden="true">
-          <rect x="24" y="12" width="32" height="40" rx="11" fill={color} opacity="0.16" stroke={color} strokeWidth="2.6" />
-          <path d="M33 14v18M40 12v20M47 14v18" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M24 38c6 3 26 3 32 0" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
+        <svg viewBox="0 0 112 88" aria-hidden="true">
+          {/* 水平手腕 */}
+          <path d="M6 39 H28 V61 H6" fill={fill} fillOpacity="0.14" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          {/* 水平侧立手掌（掌心朝向观察者/自己，拇指贴于上方边缘） */}
+          <path
+            d="M28 38 C34 31, 44 26, 58 25 C64 25, 67 28, 65 32 L54 35 H91 C96 35, 99 38, 99 41 C99 44, 96 46, 93 46 C97 46, 100 49, 100 52 C100 55, 97 57, 92 57 C95 57, 97 60, 97 62 C97 65, 93 67, 86 67 H46 C37 67, 31 65, 28 60 Z"
+            fill={fill}
+            fillOpacity="0.18"
+            stroke={color}
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+          {/* 水平四指分隔线 + 掌心纹（表明掌心朝内） */}
+          <path d="M60 44 H93 M60 52 H93 M60 59 H89" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" opacity="0.82" />
+          <path d="M40 42 C46 48, 46 56, 42 61" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" opacity="0.6" />
         </svg>
       );
     case "la":
-      // 手腕弓起、指尖自然下垂
+      // 手腕高拱、五指自然放松向下垂落（经典垂柳/小伞手型）
       return (
-        <svg viewBox="0 0 80 64" aria-hidden="true">
-          <path d="M16 32 C22 14, 46 14, 54 32 L59 50 L48 52 L44 36 C40 28, 30 28, 26 38 L22 50 L14 48 Z" fill={color} opacity="0.16" stroke={color} strokeWidth="2.5" strokeLinejoin="round" />
-          <path d="M35 28v22M43 30v21" stroke={color} strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+        <svg viewBox="0 0 112 88" aria-hidden="true">
+          {/* 略抬起的左前臂 */}
+          <path d="M8 46 L28 32 L35 45 L14 58" fill={fill} fillOpacity="0.14" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          {/* 拱起手腕 + 自然下垂的掌指 */}
+          <path
+            d="M27 32 C38 19, 58 18, 70 29 C80 39, 85 55, 83 68 C82 74, 76 76, 73 71 C70 66, 68 56, 64 50 C63 59, 63 68, 60 73 C57 77, 52 75, 51 69 C50 61, 49 52, 46 47 C43 52, 41 60, 38 64 C35 67, 31 64, 31 58 C31 51, 33 46, 35 44 Z"
+            fill={fill}
+            fillOpacity="0.18"
+            stroke={color}
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+          {/* 下垂柔弧暗示 */}
+          <path d="M58 34 C66 43, 70 54, 71 65" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" opacity="0.7" />
         </svg>
       );
     default:
-      // ti：食指斜向上指
+      // si：四指握拳、食指斜向右上方伸直指向高音 do'
       return (
-        <svg viewBox="0 0 80 64" aria-hidden="true">
-          <rect x="20" y="30" width="28" height="22" rx="9" fill={color} opacity="0.16" stroke={color} strokeWidth="2.6" />
-          <path d="M40 31 L56 12" stroke={color} strokeWidth="6" strokeLinecap="round" opacity="0.22" />
-          <path d="M40 31 L56 12" stroke={color} strokeWidth="2.8" strokeLinecap="round" />
-          <path d="M49 11 L57 11 L57 19" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        <svg viewBox="0 0 112 88" aria-hidden="true">
+          {/* 手腕从左下进入 */}
+          <path d="M8 58 L30 50 L36 66 L14 74" fill={fill} fillOpacity="0.14" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          {/* 握拳掌体 + 斜指右上方的食指 */}
+          <path
+            d="M30 49 C34 42, 44 39, 52 40 L82 14 C86 11, 91 12, 92 16 C93 19, 91 23, 87 26 L65 45 C70 50, 71 58, 65 64 C58 70, 44 71, 36 66 Z"
+            fill={fill}
+            fillOpacity="0.18"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
+          {/* 握拳中指/无名指/小指与拇指收拢线 */}
+          <path d="M46 53 C53 50, 60 51, 63 56 M44 60 C51 58, 57 59, 60 63 M39 49 C45 47, 52 48, 56 52" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" />
+          {/* 向上倾向箭头 */}
+          <path d="M90 27 L98 11 L82 12" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" opacity="0.55" />
         </svg>
       );
   }
@@ -265,12 +358,21 @@ export function ConductingCurwenTab({
       {sub === "curwen" && (
         <>
           <div className="podium-curwen-hero" style={{ borderColor: activeSign.color }}>
+            <div className="podium-curwen-gauge" aria-hidden="true" title="音高身体位置阶梯（低 → 高）">
+              {[...CURWEN_SIGNS].reverse().map((s) => (
+                <i
+                  key={s.id}
+                  className={s.id === activeSign.id ? "is-now" : ""}
+                  style={s.id === activeSign.id ? { background: s.color } : undefined}
+                />
+              ))}
+            </div>
             <div className="podium-curwen-illus">
               <CurwenHandSvg id={activeSign.id} color={activeSign.color} />
             </div>
             <div className="podium-curwen-copy">
               <strong style={{ color: activeSign.color }}>
-                {activeSign.degree} {activeSign.solfege}
+                {activeSign.id === "do2" ? <span className="curwen-hi-do">1</span> : activeSign.degree} {activeSign.solfege}
                 <span>{activeSign.heightLabel}</span>
               </strong>
               <p>{activeSign.postureTip}</p>
@@ -286,7 +388,7 @@ export function ConductingCurwenTab({
                 onClick={() => { stopScale(); void playCurwenSign(sign); }}
                 title={`${sign.degree} ${sign.solfege}（${sign.heightLabel}）：${sign.postureTip}`}
               >
-                <b>{sign.degree}</b>
+                <b>{sign.id === "do2" ? <span className="curwen-hi-do">1</span> : sign.degree}</b>
                 <small>{sign.solfege}</small>
               </button>
             ))}
