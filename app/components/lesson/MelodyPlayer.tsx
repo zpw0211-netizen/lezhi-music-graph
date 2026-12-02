@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { displayMeter, midiOf, notation } from "../../lib/lesson/melodies";
+import { displayMeter, midiOf, notation, tupletGroupsOf } from "../../lib/lesson/melodies";
 import type { Melody, MelodyNote } from "../../lib/lesson/melodies";
 import { getPianoAudioContext } from "../../lib/lesson/piano-sampler";
 import { INSTRUMENTS, loadInstrumentSampler, playInstrumentSample } from "../../lib/lesson/instrument-sampler";
@@ -27,6 +27,7 @@ import { LivePitchStrip } from "./LivePitchStrip";
 type Line = { label: string; bars: MelodyNote[][] };
 type BeamRun = { start: number; end: number; level: number };
 type BeamFragment = { level: number; edge: "start" | "middle" | "end" | "single" };
+type TupletOverlay = { n: number; leftPath: string; rightPath: string; x: number; y: number; fontSize: number; strokeWidth: number };
 
 const UNDERLINE_TOP = 1.42;
 const UNDERLINE_GAP = 0.16;
@@ -455,11 +456,16 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     return () => { observer.disconnect(); cancelAnimationFrame(raf); };
   }, [notationStyle, melody.bars.length, widestBar, view]);
 
-  // Jianpu ties and slurs: measured from the laid-out digits, so they follow the row wrapping.
+  // Jianpu ties, slurs, and tuplet brackets (e.g. triplets): measured from laid-out digits so they follow wrapping.
   const [arcs, setArcs] = useState<string[]>([]);
+  const [tuplets, setTuplets] = useState<TupletOverlay[]>([]);
+  const hasTuplets = useMemo(
+    () => lines.some((line) => line.bars.some((bar) => bar.some((note) => Boolean(note.tuplet || note.tri)))),
+    [lines],
+  );
   useEffect(() => {
     const score = scoreRef.current;
-    if (!score || notationStyle === "staff" || view !== "score") { setArcs([]); return; }
+    if (!score || notationStyle === "staff" || view !== "score") { setArcs([]); setTuplets([]); return; }
     let frame = 0;
     const measure = () => {
       const box = score.getBoundingClientRect();
@@ -475,6 +481,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       score.querySelectorAll("[data-arc]").forEach((el) => digits.set(el.getAttribute("data-arc")!, el));
       const bars = [...score.querySelectorAll(".melody-bar")].map(at);
       const paths: string[] = [];
+      const tupletMarks: TupletOverlay[] = [];
       const curve = (x1: number, x2: number, y: number, em: number) => {
         const h = Math.min(em * 0.42, 2.5 + (x2 - x1) * 0.06);
         const mx = (x1 + x2) / 2;
@@ -518,8 +525,47 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
           const ties = notes.slice(start + 1, end + 1).some((note) => note.tie);
           draw(voice, notes, start, end, ties ? 0.28 : 0);
         }
+        // Jianpu tuplet brackets (e.g. ╭─ 3 ─╮ above triplets, quintuplets, etc.)
+        line.bars.forEach((barNotes, barIndex) => {
+          const barOffset = offsets[voice]?.[barIndex] ?? 0;
+          for (const group of tupletGroupsOf(barNotes)) {
+            const a = digits.get(`${voice}:${barOffset + group.start}`);
+            const b = digits.get(`${voice}:${barOffset + group.end}`);
+            if (!a || !b) continue;
+            const p = at(a);
+            const q = at(b);
+            const em = q.height || 16;
+            const slice = barNotes.slice(group.start, group.end + 1);
+            const maxOctave = Math.max(0, ...slice.map((note) => Math.max(0, note.o ?? 0)));
+            const octaveLift = maxOctave > 0 ? 0.18 + (maxOctave - 1) * 0.2 + 0.14 : 0;
+            const hasInnerArc = slice.some((note, idx) => idx > 0 && Boolean(note.tie || note.slur));
+            const x1 = (p.left + p.right) / 2 - em * 0.26;
+            const x2 = (q.left + q.right) / 2 + em * 0.26;
+            const span = Math.max(1, x2 - x1);
+            const mx = (x1 + x2) / 2;
+            const gap = Math.min(span * 0.34, Math.min(em * 0.42, Math.max(em * 0.28, span * 0.18)));
+            const yBottom = Math.min(p.top, q.top) - em * (0.12 + octaveLift + (hasInnerArc ? 0.42 : 0));
+            const archH = Math.min(em * 0.3, Math.max(em * 0.2, span * 0.06));
+            const yTop = yBottom - archH;
+            const ctrl = Math.min(em * 0.18, Math.max(2, (mx - gap - x1) * 0.28));
+            tupletMarks.push({
+              n: group.n,
+              leftPath: `M${x1.toFixed(1)} ${yBottom.toFixed(1)}Q${(x1 + ctrl).toFixed(1)} ${yTop.toFixed(1)} ${(mx - gap).toFixed(1)} ${yTop.toFixed(1)}`,
+              rightPath: `M${(mx + gap).toFixed(1)} ${yTop.toFixed(1)}Q${(x2 - ctrl).toFixed(1)} ${yTop.toFixed(1)} ${x2.toFixed(1)} ${yBottom.toFixed(1)}`,
+              x: mx,
+              y: yTop,
+              fontSize: em * 0.64,
+              strokeWidth: Math.max(1.15, em * 0.062),
+            });
+          }
+        });
       });
       setArcs((old) => (old.length === paths.length && old.every((d, k) => d === paths[k]) ? old : paths));
+      setTuplets((old) => (
+        old.length === tupletMarks.length && old.every((t, k) => t.leftPath === tupletMarks[k].leftPath && t.rightPath === tupletMarks[k].rightPath && t.n === tupletMarks[k].n)
+          ? old
+          : tupletMarks
+      ));
     };
     const schedule = () => { clearTimeout(frame); frame = window.setTimeout(measure, 30); };
     schedule();
@@ -527,7 +573,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
     const observer = new ResizeObserver(schedule);
     observer.observe(score);
     return () => { clearTimeout(frame); observer.disconnect(); };
-  }, [notationStyle, view, lines, barsPerRow, noteFit, focusLoop, loopStart, loopEnd]);
+  }, [notationStyle, view, lines, offsets, barsPerRow, noteFit, focusLoop, loopStart, loopEnd]);
 
   /** Unlock audio and load the chosen instrument; null when the request was superseded. */
   const prepareAudio = async (request: number, rateOverride?: VocalRate) => {
@@ -1369,7 +1415,7 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
       </>}
     </div>}
     {view === "line" && !rhythmOnly ? <MelodyLine notes={flats[0]} bars={melody.bars} phrases={phrases} current={current[0] ?? -1} activePhrase={follow ? follow.phrase : null} singing={follow?.kind === "sing"} beatRef={beatRef} lyricMode={lyricMode} /> :
-    <div ref={scoreRef} className={`melody-score${notationStyle === "staff" ? " is-staff" : ""}${melody.marks ? " has-marks" : ""}${focusLoop && loopRange && notationStyle !== "staff" ? " is-focused" : ""}`} style={{ "--bars": focusLoop && loopRange && notationStyle !== "staff" ? Math.min(Math.max(1, loopRange.end - loopRange.start + 1), 4) : barsPerRow, "--melody-fit": focusLoop && loopRange && notationStyle !== "staff" ? 1 : noteFit } as CSSProperties} role="img" aria-label={`${notationStyle === "staff" ? "五线谱" : "简谱"}旋律，共 ${melody.bars.length} 小节，${melody.key}，${displayMeter(melody.meter)} 拍`}>
+    <div ref={scoreRef} className={`melody-score${notationStyle === "staff" ? " is-staff" : ""}${melody.marks ? " has-marks" : ""}${hasTuplets ? " has-tuplets" : ""}${focusLoop && loopRange && notationStyle !== "staff" ? " is-focused" : ""}`} style={{ "--bars": focusLoop && loopRange && notationStyle !== "staff" ? Math.min(Math.max(1, loopRange.end - loopRange.start + 1), 4) : barsPerRow, "--melody-fit": focusLoop && loopRange && notationStyle !== "staff" ? 1 : noteFit } as CSSProperties} role="img" aria-label={`${notationStyle === "staff" ? "五线谱" : "简谱"}旋律，共 ${melody.bars.length} 小节，${melody.key}，${displayMeter(melody.meter)} 拍`}>
       {notationStyle === "staff" ? <StaffNotation melody={melody} lines={lines as MelodyLineData[]} current={current} offsets={offsets} width={staffRoom} height={staffHeight} activePhrase={activePhrase} large={large} /> : melody.bars.map((_, barIndex) => {
         if (focusLoop && loopRange && (barIndex < loopRange.start || barIndex > loopRange.end)) return null;
         const inLoop = Boolean((loopOpen || loopActive) && loopRange && barIndex >= loopRange.start && barIndex <= loopRange.end);
@@ -1421,7 +1467,14 @@ export function MelodyPlayer({ melody, large, notationStyle = "jianpu", onSoundi
           return <span key={voice} className={`melody-voice voice-${voice}`} style={{ "--melody-head-height": `${headHeights[voice]}em` } as CSSProperties}>{rendered}</span>;
         })}
       </span>; })}
-      {notationStyle !== "staff" && arcs.length > 0 && <svg className="melody-arcs" aria-hidden="true">{arcs.map((d, k) => <path key={k} d={d} />)}</svg>}
+      {notationStyle !== "staff" && (arcs.length > 0 || tuplets.length > 0) && <svg className="melody-arcs" aria-hidden="true">
+        {arcs.map((d, k) => <path key={`a-${k}`} d={d} />)}
+        {tuplets.map((t, k) => <g key={`t-${k}`} className="melody-tuplet">
+          <path d={t.leftPath} strokeWidth={t.strokeWidth} />
+          <path d={t.rightPath} strokeWidth={t.strokeWidth} />
+          <text x={t.x} y={t.y} textAnchor="middle" dominantBaseline="central" fontSize={t.fontSize}>{t.n}</text>
+        </g>)}
+      </svg>}
     </div>}
     {/* Source notes and sample credits live in the home page footer; only a fallback warning shows here. */}
     {!rhythmOnly && audioMode === "synth" && <p className="melody-source">所选音色未能载入，暂用电子音色示范。</p>}

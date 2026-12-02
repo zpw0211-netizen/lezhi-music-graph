@@ -45,6 +45,7 @@ const SOURCES = {
   labScales: path.join(repoRoot, "app", "components", "lab", "heptatonic.ts"),
   lupanModel: path.join(repoRoot, "app", "components", "lab", "lupan-model.ts"),
   classroomHelpers: path.join(repoRoot, "app", "lib", "lesson", "classroom-helpers.ts"),
+  jianpu: path.join(repoRoot, "app", "lib", "lesson", "jianpu.ts"),
   classroomExport: path.join(repoRoot, "app", "lib", "lesson", "classroom-export.ts"),
   pptxExport: path.join(repoRoot, "app", "lib", "lesson", "pptx-export.ts"),
   teacherWorkbench: path.join(repoRoot, "app", "lib", "lesson", "teacher-workbench.ts"),
@@ -53,6 +54,7 @@ const SOURCES = {
   usbOfflinePack: path.join(repoRoot, "app", "lib", "lesson", "usb-offline-pack.ts"),
   localMediaStore: path.join(repoRoot, "app", "lib", "lesson", "local-media-store.ts"),
   planSync: path.join(repoRoot, "app", "lib", "lesson", "plan-sync.ts"),
+  chatThreads: path.join(repoRoot, "app", "lib", "ai", "chat-threads.ts"),
 };
 
 // ---- 变异定义：每条都是「源码文本替换」，替换必须真的发生（否则视为脚本自身出错） ----
@@ -202,12 +204,20 @@ const {
   detectHorizontalSwipe, maskLyricForRecite, pickNextStudent,
   nextVocalMix, vocalMixGains, pitchCueSpec, drillStepConfig, resolveClickerAction,
 } = await loaded.classroomHelpers;
+const { jianpu: parseJianpu, tupletGroupsOf } = await loaded.jianpu;
 const { applySlideOrder, moveSlideKey, serializeLessonPrepPack, parseLessonPrepPack } = await loaded.classroomExport;
 const { buildPptxBytes, buildPptxFromPlan } = await loaded.pptxExport;
 const { createParallelClasses, advanceClassToNextLesson, pickRandomExamWork, exportExamScoresCsv, buildExamPaperHtml } = await loaded.teacherWorkbench;
 const { CONDUCTING_PATTERNS, CURWEN_SIGNS, conductingPathD, inferConductingMeter, sampleConductingPosition } = await loaded.conducting;
 const { tokenizeCustomLyrics, parseCustomJianpu, makeCustomSongRecord, serializeCustomSong, parseCustomSongJson } = await loaded.customSongs;
 const { safeEmbedJson, buildUsbOfflineHtml, estimateUsbPackKb } = await loaded.usbOfflinePack;
+const {
+  makeThreadTitle,
+  upsertTurnInThreads,
+  removeThread,
+  formatRelativeTime,
+  extractAgentWorkActions,
+} = await loaded.chatThreads;
 const { inferMediaRole } = await loaded.localMediaStore;
 const { buildSlideSyncFromPlan, slideStorageKey } = await loaded.planSync;
 
@@ -1380,6 +1390,63 @@ t("U盘离线便携包：生成自包含单文件 HTML 并安全转义脚本注�
   assert.doesNotThrow(() => new Function(embeddedJs));
   assert.ok(embeddedJs.includes("sessionGain") && embeddedJs.includes("activeOscs") && embeddedJs.includes("esc("));
   assert.ok(estimateUsbPackKb(html) >= 8);
+});
+
+t("Codex 对话智能体：多会话管理与作品联动卡片提取", () => {
+  assert.equal(makeThreadTitle("  《歌唱祖国》是谁写的？  "), "《歌唱祖国》是谁写的");
+  assert.ok(makeThreadTitle("一二三四五六七八九十一二三四五六七八九十一二三四五").endsWith("…"));
+  const fakeResult = {
+    answer: "七年级上册收录了《歌唱祖国》和《义勇军进行曲》，均为 2/4 拍进行曲。",
+    shortAnswer: "",
+    confidence: "supported",
+    evidence: [
+      { id: "e1", bookKey: "g7s1", bookTitle: "七年级上册", textbookPage: "4", pdfPage: 4, sourceType: "textbook_explicit", summary: "《游击队歌》亦为进行曲。" },
+    ],
+    relatedEntities: [{ id: "CAN_1", name: "《歌唱祖国》", type: "音乐作品" }],
+    relatedRelationships: [],
+    graphFocus: { nodeIds: ["CAN_1"], relationshipIds: [] },
+    suggestedQuestions: [],
+    missingKnowledge: [],
+    candidateKnowledge: [],
+  };
+  const turn1 = { id: "m1", question: "《歌唱祖国》是谁写的？", result: fakeResult, createdAt: 1_000_000 };
+  const s1 = upsertTurnInThreads([], "renyin", null, turn1);
+  assert.equal(s1.threads.length, 1);
+  assert.equal(s1.threads[0].turns.length, 1);
+  const turn2 = { id: "m2", question: "它是什么拍号？", result: fakeResult, createdAt: 1_060_000 };
+  const s2 = upsertTurnInThreads(s1.threads, "renyin", s1.activeThreadId, turn2);
+  assert.equal(s2.threads.length, 1);
+  assert.equal(s2.threads[0].turns.length, 2);
+  assert.equal(removeThread(s2.threads, s2.activeThreadId).length, 0);
+  assert.equal(formatRelativeTime(1_000_000, 1_010_000), "刚刚");
+  assert.equal(formatRelativeTime(1_000_000, 1_300_000), "5 分钟前");
+
+  const actions = extractAgentWorkActions(fakeResult, [
+    { id: "CAN_1", name: "《歌唱祖国》", bookKeys: ["g7s1"] },
+    { id: "CAN_2", name: "《义勇军进行曲》", bookKeys: ["g7s1"] },
+    { id: "CAN_3", name: "《游击队歌》", bookKeys: ["g8s2"] },
+  ]);
+  assert.deepEqual(actions.map((a) => a.workTitle), ["歌唱祖国", "义勇军进行曲", "游击队歌"]);
+  assert.equal(actions[0].bookKey, "g7s1");
+  assert.equal(actions[2].bookKey, "g8s2");
+});
+
+t("简谱连音分组：三连音、连续三连音、四分三连音、不均分三连音与五/九连音", () => {
+  const [barSingle, barConsecutive, barQuarter, barTwoNote, barDotted, barSubdiv, barQuad, barQuint, barNon] = parseJianpu(
+    "3./ 1// 5/t 5/t 5/t | 5,/t 5,/t 5,/t 5,/t 5,/t 5,/t | 5, - 5,t 4,t 3,t | #5t ~6/t | 3/t ~2./t ~1//t | 7/t 7/t 7//t 7//t | 5't4 5't4 5't4 5't4 | 4'//t5 ~5'//t5 ~4'//t5 ~6'//t5 ~1'//t5 | 6,,,//t9 6,,//t9 3,//t9 6,//t9 1//t9 4//t9 3//t9 6//t9 1'//t9",
+  );
+  assert.deepEqual(tupletGroupsOf(barSingle), [{ n: 3, start: 2, end: 4 }]);
+  assert.deepEqual(tupletGroupsOf(barConsecutive), [
+    { n: 3, start: 0, end: 2 },
+    { n: 3, start: 3, end: 5 },
+  ]);
+  assert.deepEqual(tupletGroupsOf(barQuarter), [{ n: 3, start: 1, end: 3 }]);
+  assert.deepEqual(tupletGroupsOf(barTwoNote), [{ n: 3, start: 0, end: 1 }]);
+  assert.deepEqual(tupletGroupsOf(barDotted), [{ n: 3, start: 0, end: 2 }]);
+  assert.deepEqual(tupletGroupsOf(barSubdiv), [{ n: 3, start: 0, end: 3 }]);
+  assert.deepEqual(tupletGroupsOf(barQuad), [{ n: 4, start: 0, end: 3 }]);
+  assert.deepEqual(tupletGroupsOf(barQuint), [{ n: 5, start: 0, end: 4 }]);
+  assert.deepEqual(tupletGroupsOf(barNon), [{ n: 9, start: 0, end: 8 }]);
 });
 
 // ---- 变异检查（父进程）：仅完整测试运行中预期用例失败才算捕获 ----

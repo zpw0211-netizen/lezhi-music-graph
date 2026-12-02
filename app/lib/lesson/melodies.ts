@@ -108,8 +108,8 @@ import { STAFF_KEYS } from "./staff-key-data";
 import { STAFF_PLACEMENT } from "./staff-placement-data";
 import type { Melody } from "./jianpu";
 
-export type { Melody, MelodyNote } from "./jianpu";
-export { checkMelody, displayMeter, jianpu, midiOf, notation } from "./jianpu";
+export type { Melody, MelodyNote, TupletGroup } from "./jianpu";
+export { checkMelody, displayMeter, jianpu, midiOf, notation, tupletGroupsOf } from "./jianpu";
 
 const BOOKS: Array<[string, Record<string, Melody[]>]> = [
   ["g1s1", G1S1], ["g1s2", G1S2], ["g2s1", G2S1], ["g2s2", G2S2], ["g3s1", G3S1], ["g3s2", G3S2],

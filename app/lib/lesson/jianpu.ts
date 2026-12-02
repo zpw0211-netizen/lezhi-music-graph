@@ -127,6 +127,50 @@ function checkBars(melody: Melody, bars: MelodyNote[][]) {
     });
 }
 
+export type TupletGroup = { n: number; start: number; end: number };
+
+const isPowerOfTwo = (value: number) => {
+  if (value <= 0) return false;
+  const lg = Math.log2(value);
+  return Math.abs(lg - Math.round(lg)) < 1e-5;
+};
+
+/**
+ * Split a bar's notes into complete tuplet groups (triplets, quintuplets, etc.),
+ * supporting consecutive triplets, quarter-note triplets, and uneven/dotted tuplets.
+ */
+export function tupletGroupsOf(notes: ReadonlyArray<Pick<MelodyNote, "b" | "tri" | "tuplet">>): TupletGroup[] {
+  const groups: TupletGroup[] = [];
+  for (let i = 0; i < notes.length;) {
+    const n = notes[i].tuplet ?? (notes[i].tri ? 3 : 0);
+    if (!n) { i += 1; continue; }
+    let runEnd = i;
+    while (runEnd + 1 < notes.length && (notes[runEnd + 1].tuplet ?? (notes[runEnd + 1].tri ? 3 : 0)) === n) runEnd += 1;
+    let cur = i;
+    while (cur <= runEnd) {
+      let sumW = 0;
+      let maxUnitW = 0;
+      let foundEnd = -1;
+      for (let j = cur; j <= runEnd; j += 1) {
+        const nw = notes[j].b * n / (n - 1);
+        sumW += nw;
+        const baseW = isPowerOfTwo(nw) ? nw : isPowerOfTwo(nw / 1.5) ? nw / 1.5 : isPowerOfTwo(nw / 1.75) ? nw / 1.75 : nw;
+        if (baseW > maxUnitW) maxUnitW = baseW;
+        const u = sumW / n;
+        if (j - cur + 1 >= 2 && isPowerOfTwo(u) && u >= maxUnitW - 1e-6) {
+          foundEnd = j;
+          break;
+        }
+      }
+      if (foundEnd < 0) foundEnd = runEnd;
+      groups.push({ n, start: cur, end: foundEnd });
+      cur = foundEnd + 1;
+    }
+    i = runEnd + 1;
+  }
+  return groups;
+}
+
 /** How a note is drawn in jianpu: underline count, augmentation dot, extension dashes. */
 export function notation(note: MelodyNote) {
   const base = note.tuplet ? note.b * note.tuplet / (note.tuplet - 1) : note.tri ? note.b * 1.5 : note.b;

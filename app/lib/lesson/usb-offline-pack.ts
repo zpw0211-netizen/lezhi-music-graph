@@ -307,7 +307,8 @@ function renderScore(){
       const sp=document.createElement("span"); sp.className="note"; sp.id="n-"+bi+"-"+ni;
       const p=document.createElement("span");
       let base=note.b||1;
-      if(note.triplet) base*=1.5;
+      if(note.tuplet) base=base*note.tuplet/(note.tuplet-1);
+      else if(note.tri||note.triplet) base*=1.5;
       if(note.dots===1) base/=1.5;
       else if(note.dots===2) base/=1.75;
       const lines=base<0.19?3:base<0.38?2:base<0.75?1:0;

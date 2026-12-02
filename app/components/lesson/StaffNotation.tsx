@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties, type ReactElement } from "react";
 // From jianpu, not melodies: the rhythm page borrows the glyph helpers and must not pull in every book's melodies.
-import { midiOf, type Melody, type MelodyNote } from "../../lib/lesson/jianpu";
+import { midiOf, tupletGroupsOf, type Melody, type MelodyNote } from "../../lib/lesson/jianpu";
 
 // Engraved five-line staff for the 五线谱 editions, drawn from the same Melody data as jianpu.
 // Units: one staff space = 10. Positions count half-spaces up from the bottom line (0 = bottom
@@ -588,19 +588,33 @@ function StaffSystem({ melody, lines, plan, start, end, width, scale, grid, curr
         parts.push(<g key={`g-${k}`} className={active ? "staff-note is-active" : "staff-note"}>{items}</g>);
       });
 
-      // Tuplet numbers.
-      for (let k = 0; k < glyphs.length;) {
-        const n = glyphs[k].tuplet;
-        if (!n) { k += 1; continue; }
-        const group = glyphs.slice(k, k + n);
+      // Tuplet numbers (and brackets whenever notes aren't fully beamed together, e.g. quarter triplets).
+      for (const tg of tupletGroupsOf(glyphs.map((glyph) => ({ b: glyph.dur, tuplet: glyph.tuplet })))) {
+        const group = glyphs.slice(tg.start, tg.end + 1);
+        if (!group.length) continue;
         const up = group.some((glyph) => glyph.beamed) ? group[0].up : group.every((glyph) => glyph.pos < 4);
         const ends = group.map((glyph) => glyph.stemEnd ?? (glyph.up ? glyph.y - STEM : glyph.y + STEM));
         const y = up ? Math.min(...ends, 0) - 6 : Math.max(...ends, STAFF_H) + 13;
-        const x = (group[0].x + group[group.length - 1].x) / 2 + (up ? STEM_DX : -STEM_DX);
-        parts.push(<text key={`tuplet-${k}`} x={x} y={y} textAnchor="middle" className="staff-tuplet">{n}</text>);
+        const x1 = group[0].x + (up ? STEM_DX : -STEM_DX);
+        const x2 = group[group.length - 1].x + (up ? STEM_DX : -STEM_DX);
+        const x = (x1 + x2) / 2;
+        if (!group.every((glyph) => glyph.beamed) && x2 - x1 > 16) {
+          const by = up ? y - 3.5 : y - 3.5;
+          const hook = up ? 4.5 : -4.5;
+          const gap = 7;
+          parts.push(
+            <path
+              key={`tuplet-b-${tg.start}`}
+              d={`M${(x1 - 4).toFixed(1)} ${(by + hook).toFixed(1)}V${by.toFixed(1)}H${(x - gap).toFixed(1)}M${(x + gap).toFixed(1)} ${by.toFixed(1)}H${(x2 + 4).toFixed(1)}V${(by + hook).toFixed(1)}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1"
+            />,
+          );
+        }
+        parts.push(<text key={`tuplet-${tg.start}`} x={x} y={y} textAnchor="middle" className="staff-tuplet">{tg.n}</text>);
         minY = Math.min(minY, y - 10);
-        maxY = Math.max(maxY, y);
-        k += group.length;
+        maxY = Math.max(maxY, y + 2);
       }
       body.push(<g key={`m-${barIndex}`} className={dimmed ? "staff-measure is-dim" : "staff-measure"}>{parts}</g>);
     });

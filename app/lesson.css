@@ -330,8 +330,14 @@
 /* 附点：画成与高低音点同样的小圆点，紧贴本音右侧、居数字中线（「·」字形的盒子有一整个字宽，圆点会落到下一个音前面）。 */
 .melody-dot { position:absolute; top:.44em; left:calc(100% + .05em); width:.13em; height:.13em; overflow:hidden; border-radius:50%; background:currentColor; font-style:normal; text-indent:1em; white-space:nowrap; margin:0; pointer-events:none; }
 .melody-dash { position:absolute; top:.4em; font-size:inherit; color:#3C4742; line-height:1; }
-/* 简谱延音线、圆滑线：按排好的数字位置画在上方（MelodyPlayer 量出来）。 */
+/* 简谱延音线、圆滑线、连音括号（三连音等）：按排好的数字位置画在上方（MelodyPlayer 量出来）。 */
 .melody-arcs { position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; pointer-events:none; fill:#3C4742; }
+.melody-tuplet path { fill:none; stroke:#2E3A34; stroke-linecap:round; }
+.melody-tuplet text { fill:#2E3A34; font-family:var(--font-score, Georgia, serif); font-weight:700; }
+.melody-score.has-tuplets:not(.is-staff) { row-gap:26px; padding-top:28px; }
+.melody-score.has-tuplets.has-marks:not(.is-staff) { row-gap:30px; padding-top:32px; }
+.melody-player.is-choral .melody-score.has-tuplets:not(.is-staff) .melody-voice + .melody-voice { margin-top:14px; padding-top:12px; }
+.melody-player.is-large .melody-score.has-tuplets:not(.is-staff) { row-gap:clamp(16px,2.4vh,30px); padding-top:clamp(22px,3.2vh,38px); }
 .melody-lyric { margin-top:4px; font-size:14px; color:var(--text-secondary); white-space:nowrap; font-family:var(--font-ui); }
 .melody-lyric-cell.is-active .melody-lyric { color:var(--accent); font-weight:700; }
 .melody-note.is-active .melody-digit, .melody-head-cell.is-active .melody-digit,
