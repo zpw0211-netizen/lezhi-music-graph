@@ -8,22 +8,15 @@ import dynamic from "next/dynamic";
 import type { AccountView } from "./account/AccountPanel";
 import { useAccount } from "./account/AccountProvider";
 import { ACCOUNTS_ENABLED } from "@/lib/account/config";
+import publishedEditions from "../lib/app/published-editions.json";
 // The account SDK is large and only needed once someone opens the dialog.
 const AccountDialog = dynamic(() => import("./account/AccountDialog").then(module => module.AccountDialog));
 export type NavView = "home" | "records" | "plan" | "graph" | "assistant" | "research" | "lab" | "compose";
 type SearchHit = { key: string; title: string; meta: string; onPick: () => void };
 type NavItem = { label: string; view: NavView; href?: string };
+type EditionOption = { key: string; short: string; label: string; href: string };
 
-const EDITION_OPTIONS = [
-  { key: "renyin", short: "人音·简谱", label: "人音版 · 简谱", href: "/renyin/" },
-  { key: "renyin-staff", short: "人音·五线谱", label: "人音版 · 五线谱", href: "/renyin-staff/" },
-  { key: "renjiao", short: "人教·简谱", label: "人教版 · 简谱", href: "/renjiao/" },
-  { key: "renjiao-staff", short: "人教·五线谱", label: "人教版 · 五线谱", href: "/renjiao-staff/" },
-  { key: "xiangyi", short: "湘艺·简谱", label: "湘艺版 · 简谱", href: "/xiangyi/" },
-  { key: "huacheng", short: "花城·简谱", label: "花城版 · 简谱", href: "/huacheng/" },
-  { key: "sushao", short: "苏少·简谱", label: "苏少版 · 简谱", href: "/sushao/" },
-  { key: "gaozhong", short: "高中教材", label: "高中音乐教材", href: "/gaozhong/" },
-] as const;
+const EDITION_OPTIONS = publishedEditions as EditionOption[];
 
 function subscribeToLocation(onChange: () => void) {
   window.addEventListener("hashchange", onChange);

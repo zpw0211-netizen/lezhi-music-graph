@@ -6,15 +6,15 @@
 <title>芽谱AI — 音乐数字教材平台</title>
 <meta name="description" content="芽谱AI把中小学音乐教科书一课一课做成数字教材：看谱、听旋律、查知识之间的联系。">
 <meta property="og:title" content="芽谱AI — 音乐数字教材平台">
-<meta property="og:description" content="人音版、人教版、湘艺版、花城版、苏少版义务教育音乐教材及人音版普通高中音乐教材的数字教材。">
-<meta property="og:image" content="https://yapu.studio/renyin/og.jpg">
+<meta property="og:description" content="人音版义务教育音乐教材（简谱、五线谱）、人音版普通高中音乐教材的数字教材。">
+<meta property="og:image" content="https://yapu.studio/og.jpg">
 <meta property="og:url" content="https://yapu.studio/">
 <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180">
 <script>
   // Links shared before the entry page existed (yapu.studio/#/records/…) and any account
-  // callback belong to the 人音版 site, which now lives at /renyin/.
+  // callback forward to the primary active edition.
   (function () {
     function forward() {
       var h = location.hash, q = location.search;
@@ -40,15 +40,14 @@
   a { color: inherit; text-decoration: none; }
   p, h1, h2 { margin: 0; text-wrap: pretty; line-break: strict; }
 
-  /* Hero: the faded sprout scene from the 人音版 home page, 20% opacity, melting into the paper. */
+  /* Hero: faded sprout scene melting into the paper. */
   .hero { position: relative; isolation: isolate; padding: clamp(55px, 9vh, 89px) 21px 34px; text-align: center; }
   .hero::before {
     position: absolute; z-index: -1; inset: 0; content: ""; opacity: .2; pointer-events: none;
-    background: url("/renyin/art/home-sprouts.webp") 50% 46% / cover no-repeat;
+    background: url("/art/home-sprouts.webp") 50% 46% / cover no-repeat;
     -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent);
   }
   /* The research project this platform belongs to, in the top-left corner. */
-  /* In the flow (not absolute) so it never runs into the logo: 18px from the top, the logo starts below it. */
   .project { margin: calc(18px - clamp(55px, 9vh, 89px)) 0 28px clamp(0px, 1.4vw - 6px, 13px); color: var(--ink-2); font: 13px/1.75 var(--serif); text-align: left; }
   .project b { color: var(--ink); font-weight: 600; }
   .brand { display: inline-flex; align-items: center; gap: clamp(8px, 1.4vw, 21px); }
@@ -93,14 +92,11 @@
   footer { padding: 0 21px 34px; color: var(--ink-3); font: 12px/1.8 var(--ui); text-align: center; }
   footer .rights { max-width: 46em; margin: 6px auto 0; text-wrap: pretty; }
 
-  /* The 芽谱AI lockup rises in once. */
   .brand img { animation: rise .9s cubic-bezier(.34, 1.56, .64, 1) .1s both; }
   @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
   @media (max-width: 640px) {
     .project { font-size: 12px; }
-  }
-  @media (max-width: 640px) {
     .kicker { letter-spacing: .3em; text-indent: .3em; font-size: 14px; }
     .card { grid-template-columns: 1fr; }
     .art { height: 144px; }
@@ -145,64 +141,19 @@
     </div>
   </a>
 
-  <a class="card" href="/renjiao/" style="--i: 2">
-    <div class="art"><img src="/art/renjiao.webp" alt="" width="800" height="500" loading="eager"></div>
-    <div class="body">
-      <div class="head"><span class="num">叁</span><h2>人教版 · 简谱</h2><span class="press">人民教育出版社</span></div>
-      <p class="desc">十四册的单元、栏目与课本页码已经整理好，配上剪纸风格逐课插图。全套十四册旋律均已对照课本逐页核对，可以直接播放。</p>
-      <div class="foot"><span>小学一至六年级 · 初中七至九年级 · 十四册</span><span class="chip live">已上线</span><span class="go">进入 <b>→</b></span></div>
-    </div>
-  </a>
-
-  <a class="card" href="/renjiao-staff/" style="--i: 3">
-    <div class="art"><img src="/art/renjiao-staff.webp" alt="" width="800" height="500" loading="eager"></div>
-    <div class="body">
-      <div class="head"><span class="num">肆</span><h2>人教版 · 五线谱</h2><span class="press">人民教育出版社</span></div>
-      <p class="desc">与人教简谱版同一套课程和旋律，谱例排成五线谱，页码与谱面图对照人教五线谱课本。</p>
-      <div class="foot"><span>小学一至六年级 · 初中七至九年级 · 十四册（五线谱）</span><span class="chip live">已上线</span><span class="go">进入 <b>→</b></span></div>
-    </div>
-  </a>
-
-  <a class="card" href="/xiangyi/" style="--i: 4">
-    <div class="art"><img src="/art/xiangyi.webp" alt="" width="800" height="500" loading="eager"></div>
-    <div class="body">
-      <div class="head"><span class="num">伍</span><h2>湘艺版 · 简谱</h2><span class="press">湖南文艺出版社</span></div>
-      <p class="desc">按课编排，一课一课对照课本页码整理，配上湘绣风格插图。旋律对照课本逐册核对，可以直接播放。</p>
-      <div class="foot"><span>小学一至六年级 · 初中七至九年级 · 十四册</span><span class="chip live">已上线</span><span class="go">进入 <b>→</b></span></div>
-    </div>
-  </a>
-
-  <a class="card" href="/gaozhong/" style="--i: 5">
+  <a class="card" href="/gaozhong/" style="--i: 2">
     <div class="art"><img src="/art/gaozhong.webp" alt="" width="800" height="500" loading="eager"></div>
     <div class="body">
-      <div class="head"><span class="num">陆</span><h2>高中音乐教材</h2><span class="press">人民音乐出版社</span></div>
+      <div class="head"><span class="num">叁</span><h2>高中音乐教材</h2><span class="press">人民音乐出版社</span></div>
       <p class="desc">普通高中音乐必修两册：《音乐鉴赏》按单元听赏作品、学习知识；《音乐编创》从旋律、主题、歌曲结构讲到伴奏编配。谱例和要点都对照课本页码整理。</p>
       <div class="foot"><span>必修1 音乐鉴赏 · 必修4 音乐编创 · 二册</span><span class="chip live">已上线</span><span class="go">进入 <b>→</b></span></div>
-    </div>
-  </a>
-
-  <a class="card" href="/huacheng/" style="--i: 6">
-    <div class="art"><img src="/art/huacheng.webp" alt="" width="800" height="500" loading="eager"></div>
-    <div class="body">
-      <div class="head"><span class="num">柒</span><h2>花城版 · 简谱</h2><span class="press">广东教育出版社、花城出版社</span></div>
-      <p class="desc">按单元对照课本页码整理，小学与初中十四册全部配上广彩瓷画风格逐课插图。旋律对照课本逐页核对，可以直接播放。</p>
-      <div class="foot"><span>小学一至六年级 · 初中七至九年级 · 十四册</span><span class="chip live">已上线</span><span class="go">进入 <b>→</b></span></div>
-    </div>
-  </a>
-
-  <a class="card" href="/sushao/" style="--i: 7">
-    <div class="art"><img src="/art/sushao.webp" alt="" width="800" height="500" loading="eager"></div>
-    <div class="body">
-      <div class="head"><span class="num">捌</span><h2>苏少版 · 简谱</h2><span class="press">江苏凤凰少年儿童出版社</span></div>
-      <p class="desc">按单元对照课本页码整理，配上南通植物套彩蓝印花布风格封面与单元头图。小学与初中全套十四册曲谱已全部上线（一至三年级配逐页核对旋律，其余分册旋律陆续更新）。</p>
-      <div class="foot"><span>小学一至六年级 · 初中七至九年级 · 十四册</span><span class="chip live">已上线</span><span class="go">进入 <b>→</b></span></div>
     </div>
   </a>
 </main>
 
 <footer>
   <div>芽谱AI · 音乐数字教材平台 · yapu.studio</div>
-  <p class="rights">本站依据人音版、人教版、湘艺版、花城版、苏少版义务教育音乐教材及人音版普通高中音乐教材编写，教材内容版权归人民音乐出版社、人民教育出版社、湖南文艺出版社、广东教育出版社、花城出版社、江苏凤凰少年儿童出版社所有。</p>
+  <p class="rights">本站依据人音版义务教育音乐教材（简谱、五线谱）、人音版普通高中音乐教材编写，教材内容版权归人民音乐出版社所有。</p>
 </footer>
 </body>
 </html>

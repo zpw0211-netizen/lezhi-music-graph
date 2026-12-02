@@ -1,6 +1,7 @@
 import { access, readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { PUBLISHED_BOOK_KEYS } from "../data/books.mjs";
+import { EDITION_CATALOG, loadPublishConfig } from "./sync-publish-config.mjs";
 
 // The 人音版 app lives under NEXT_PUBLIC_BASE_PATH (/renyin on yapu.studio); the entry page is at the root.
 const basePath = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/+$/, "");
@@ -130,12 +131,21 @@ assert(
 );
 
 if (basePath && process.env.PAGES_ENTRY !== "0") {
-  // Entry page at the domain root: links to the four modules (人音/人教 × 简谱/五线谱), forwards old #/ links, has its own icons.
+  // Entry page at the domain root: strictly matches editions/publish.json (enabled present, disabled absent).
   const portal = await readFile(path.join(artifactRoot, "index.html"), "utf8");
-  for (const title of ["人音版 · 简谱", "人音版 · 五线谱", "人教版 · 简谱", "人教版 · 五线谱"])
-    assert(portal.includes(title), `入口页缺少教材板块：${title}`);
-  assert(portal.includes(`href="${basePath}/"`), `入口页没有链接到 ${basePath}/`);
-  assert(portal.includes(`location.replace("${basePath}/"`), "入口页没有把旧链接转到人音版");
+  const publishCfg = loadPublishConfig(process.cwd());
+  const enabledEditions = EDITION_CATALOG.filter((item) => publishCfg[item.key]);
+  const disabledEditions = EDITION_CATALOG.filter((item) => !publishCfg[item.key]);
+  assert(enabledEditions.length > 0, "editions/publish.json 至少需要开启一个教材板块");
+  for (const item of enabledEditions) {
+    assert(portal.includes(item.label), `入口页缺少已开启教材板块：${item.label}`);
+    assert(portal.includes(`href="${item.href}"`), `入口页没有链接到 ${item.href}`);
+  }
+  for (const item of disabledEditions) {
+    assert(!portal.includes(`href="${item.href}"`), `入口页仍泄露已下线教材链接：${item.href}`);
+  }
+  const defaultHref = enabledEditions[0].href;
+  assert(portal.includes(`location.replace("${defaultHref}"`), `入口页没有把旧链接转到主板块 ${defaultHref}`);
   for (const file of [".nojekyll", "404.html", "favicon.ico", "favicon.svg", "apple-touch-icon.png", "portal-kai.woff2"])
     await access(path.join(artifactRoot, file));
   assert(!(await exists(path.join(artifactRoot, "_next"))), "根目录残留应用资源 _next");

@@ -1,0 +1,10 @@
+{
+  "renyin": true,
+  "renyin-staff": true,
+  "renjiao": false,
+  "renjiao-staff": false,
+  "xiangyi": false,
+  "gaozhong": true,
+  "huacheng": false,
+  "sushao": false
+}

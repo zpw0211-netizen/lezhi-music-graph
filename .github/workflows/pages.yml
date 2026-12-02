@@ -53,48 +53,46 @@ jobs:
           node scripts/check-melodies.mjs
           node scripts/check-staff.mjs
 
-  # Every site is built on its own machine at the same time, so a deploy takes about as long as the
-  # slowest single site instead of all of them one after another.
-  #   人音版 (/renyin/) and the entry page (yapu.studio/) come from the main app.
-  #   The other editions are built from editions/<name> on top of the same code (scripts/build-edition.mjs).
-  #   Repository variables take editions off the site: PUBLISH_RENJIAO (人教版 and 人教版五线谱),
-  #   PUBLISH_STAFF (both 五线谱 editions), PUBLISH_XIANGYI (湘艺版), PUBLISH_GAOZHONG (高中音乐教材), PUBLISH_HUACHENG (花城版), PUBLISH_SUSHAO (苏少版) set to "false".
-  build:
+  # Read editions/publish.json (the single source of truth controlled by the local Edition Manager)
+  # so GitHub Actions only builds and deploys the enabled textbook modules.
+  plan:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - site: renyin
-            enabled: "true"
-          - site: renjiao
-            enabled: ${{ vars.PUBLISH_RENJIAO != 'false' }}
-          - site: renyin-staff
-            enabled: ${{ vars.PUBLISH_STAFF != 'false' }}
-          - site: renjiao-staff
-            enabled: ${{ vars.PUBLISH_STAFF != 'false' && vars.PUBLISH_RENJIAO != 'false' }}
-          - site: xiangyi
-            enabled: ${{ vars.PUBLISH_XIANGYI != 'false' }}
-          - site: gaozhong
-            enabled: ${{ vars.PUBLISH_GAOZHONG != 'false' }}
-          - site: huacheng
-            enabled: ${{ vars.PUBLISH_HUACHENG != 'false' }}
-          - site: sushao
-            enabled: ${{ vars.PUBLISH_SUSHAO != 'false' }}
+    outputs:
+      matrix: ${{ steps.compute.outputs.matrix }}
     steps:
       - name: Checkout
-        if: ${{ format('{0}', matrix.enabled) == 'true' }}
+        uses: actions/checkout@v4
+      - name: Compute enabled editions matrix
+        id: compute
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const cfg = JSON.parse(fs.readFileSync("editions/publish.json", "utf8"));
+            const order = ["renyin", "renyin-staff", "renjiao", "renjiao-staff", "xiangyi", "gaozhong", "huacheng", "sushao"];
+            const include = order.filter((site) => cfg[site] === true).map((site) => ({ site }));
+            if (!include.length) throw new Error("editions/publish.json must enable at least 1 edition");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "matrix=" + JSON.stringify({ include }) + "\n");
+            console.log("Enabled editions:", include.map((x) => x.site).join(", "));
+          '
+
+  # Every enabled site is built in parallel; disabled editions are neither built nor deployed.
+  build:
+    runs-on: ubuntu-latest
+    needs: [plan]
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Node.js
-        if: ${{ format('{0}', matrix.enabled) == 'true' }}
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - name: Install dependencies
-        if: ${{ format('{0}', matrix.enabled) == 'true' }}
         run: npm ci
-      - name: Build 人音版 and entry page
+      - name: Build 人音版
         if: ${{ matrix.site == 'renyin' }}
         run: |
           npm run build
@@ -104,11 +102,11 @@ jobs:
           NEXT_PUBLIC_BASE_PATH: "/renyin"
           GITHUB_PAGES: "true"
           NEXT_PUBLIC_STATIC_EXPORT: "1"
+          PAGES_ENTRY: "0"
       - name: Build ${{ matrix.site }} edition
-        if: ${{ matrix.site != 'renyin' && format('{0}', matrix.enabled) == 'true' }}
+        if: ${{ matrix.site != 'renyin' }}
         run: node scripts/build-edition.mjs ${{ matrix.site }}
       - name: Keep the built site for the deploy
-        if: ${{ format('{0}', matrix.enabled) == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: site-${{ matrix.site }}
@@ -118,17 +116,25 @@ jobs:
           include-hidden-files: true
           compression-level: 0
 
-  # Put the sites side by side (yapu.studio/, /renyin/, /renjiao/, …) and hand them to Pages.
+  # Put the enabled sites side by side under dist/client/ and attach the portal root + shared media.
   assemble:
     runs-on: ubuntu-latest
     needs: [checks, build]
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Collect the built sites
         uses: actions/download-artifact@v4
         with:
           pattern: site-*
           path: dist/client
           merge-multiple: true
+      - name: Prepare root portal and shared media
+        run: node scripts/prepare-portal-root.mjs
       - name: List the sites
         run: |
           ls -la dist/client && du -sh dist/client/*/ | sort -h

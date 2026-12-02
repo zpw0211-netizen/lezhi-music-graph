@@ -1,0 +1,20 @@
+[
+  {
+    "key": "renyin",
+    "short": "人音·简谱",
+    "label": "人音版 · 简谱",
+    "href": "/renyin/"
+  },
+  {
+    "key": "renyin-staff",
+    "short": "人音·五线谱",
+    "label": "人音版 · 五线谱",
+    "href": "/renyin-staff/"
+  },
+  {
+    "key": "gaozhong",
+    "short": "高中教材",
+    "label": "高中音乐教材",
+    "href": "/gaozhong/"
+  }
+]

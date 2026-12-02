@@ -86,7 +86,11 @@ if (basePath && (await exists(siteIndex))) {
 }
 
 // The entry page is placed only by the primary edition build (a second edition sets PAGES_ENTRY=0).
-if (basePath && process.env.PAGES_ENTRY !== "0" && (await exists(portalRoot))) {
+if (basePath && process.env.PAGES_ENTRY === "0") {
+  // Strip any root-level vinext output so site-<edition> artifacts contain only dist/client/<edition>/.
+  const keep = new Set([basePath.replace(/^\/+/, "")]);
+  for (const entry of await readdir(root)) if (!keep.has(entry)) await rm(path.join(root, entry), { recursive: true, force: true });
+} else if (basePath && process.env.PAGES_ENTRY !== "0" && (await exists(portalRoot))) {
   // Clear whatever the app export left at the root, then place the entry page there.
   const keep = new Set([".nojekyll", basePath.replace(/^\/+/, "")]);
   for (const entry of await readdir(root)) if (!keep.has(entry)) await rm(path.join(root, entry), { recursive: true, force: true });
