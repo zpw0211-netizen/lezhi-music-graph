@@ -10,9 +10,9 @@
   --serif:var(--font-ui);
   --ease:cubic-bezier(.16,1,.3,1);
   position:relative;
-  max-width:1280px;
+  max-width:1440px;
   margin:0 auto;
-  padding:16px 40px 88px;
+  padding:16px 36px 88px;
   color:var(--ink);
   font-size:16px;
   line-height:1.75;
@@ -26,7 +26,7 @@
 .lesson-crumbs svg { width:14px; height:14px; color:var(--ink-3); }
 .lesson-crumbs b { color:var(--seal); font-weight:600; }
 
-.lesson-layout { display:grid; grid-template-columns:minmax(0,7fr) minmax(260px,4fr); gap:64px; margin-top:0; padding-top:34px; align-items:start; }
+.lesson-layout { display:grid; grid-template-columns:minmax(0,1fr) clamp(260px,23vw,320px); gap:clamp(40px,4.5vw,72px); margin-top:0; padding-top:34px; align-items:start; }
 
 /* ---- 题头：宋体大标题 + 朱砂影（下边线去掉：与首节 border-top 形成双横线） ---- */
 .lesson-hero { display:block; padding:10px 0 30px; }
@@ -37,8 +37,8 @@
 .lesson-meta small { flex:none; color:var(--ink-3); font-size:12px; letter-spacing:.08em; white-space:nowrap; }
 .lesson-type { color:var(--ink-2); font-weight:600; }
 .lesson-star { display:inline-flex; align-items:center; gap:5px; padding:1px 10px; border:1.5px solid var(--seal); color:var(--seal); font-family:var(--ui); font-size:13px; letter-spacing:.1em; transform:rotate(-2deg); }
-.lesson-hero-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:22px; }
-.lesson-hero-actions button { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:42px; padding:0 20px; border:1px solid var(--pine); border-radius:999px; background:none; color:var(--pine); font-family:var(--serif); font-size:15px; letter-spacing:.06em; cursor:pointer; transition:background .2s,color .2s,transform .18s var(--ease); }
+.lesson-hero-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:22px; }
+.lesson-hero-actions button { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:40px; padding:0 15px; border:1px solid var(--pine); border-radius:999px; background:none; color:var(--pine); font-family:var(--serif); font-size:14.5px; letter-spacing:.04em; white-space:nowrap; cursor:pointer; transition:background .2s,color .2s,transform .18s var(--ease); }
 .lesson-hero-actions button:hover { background:var(--pine); color:var(--sheet); }
 .lesson-hero-actions button:active { transform:scale(.97); }
 .lesson-hero-actions .lesson-present { background:var(--pine); color:var(--sheet); }
