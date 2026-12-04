@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { formatRoute, HOME_ROUTE, parseRoute, type AppRoute } from "../lib/app/routing";
+import { formatRoute, HOME_ROUTE, parseRoute, studentSearch, type AppRoute } from "../lib/app/routing";
 import { captureShared } from "../lib/share/share-codec";
 
 type HistoryState = { yapuIndex?: number } | null;
@@ -38,7 +38,8 @@ export function useAppRoute(getScroller: () => HTMLElement | null) {
 
   useEffect(() => {
     // Rewrite legacy ?view=… links and partial hashes into the canonical form.
-    const canonical = hrefFor(routeRef.current);
+    // 练唱码的 ?student=1 只留在进入时这一条历史记录上，跳到别的页面就不带了。
+    const canonical = `${window.location.pathname}${studentSearch(routeRef.current, window.location.search)}${formatRoute(routeRef.current)}`;
     if (canonical !== `${window.location.pathname}${window.location.search}${window.location.hash}`)
       window.history.replaceState({ yapuIndex: historyIndex() }, "", canonical);
     const onPopState = () => {

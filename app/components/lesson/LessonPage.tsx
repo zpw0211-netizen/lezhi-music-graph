@@ -258,7 +258,7 @@ export function LessonPage({
     setStudentView(false);
     if (typeof window !== "undefined") {
       const clean = `${window.location.pathname}${window.location.hash}`;
-      window.history.replaceState(null, "", clean);
+      window.history.replaceState(window.history.state, "", clean);
     }
   };
   const [presenting, setPresenting] = useState(() => {

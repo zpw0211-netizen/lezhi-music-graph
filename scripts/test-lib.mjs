@@ -195,7 +195,7 @@ function mutationFromArgv() {
 
 // 顶层 await：动态 import 返回 promise，等被测模块都就位再注册测试。
 const loaded = await loadModules(mutationFromArgv());
-const { parseRoute, formatRoute, HOME_ROUTE } = await loaded.routing;
+const { parseRoute, formatRoute, HOME_ROUTE, studentSearch } = await loaded.routing;
 const { isStarredWork, hasMelody, getScoreMedia, getPrintedPage, matchesBookScope, parseUnitTask } = await loaded.unitData;
 const { CHROMATIC_PITCH_NAMES, HEPTATONIC_MODES, heptatonicPhrase, transposePitchClass } = await loaded.labScales;
 const { makeLupanPhrase, normalizePitchClass, transposeTonicFromDrag } = await loaded.lupanModel;
@@ -583,6 +583,21 @@ t("旧链接兼容：音乐地图、音乐时光机进入取代它们的工具",
 
 t("旧链接兼容：旧 work 参数同样会被剥书名号", () => {
   assert.deepEqual(parseRoute("", "?view=work&work=《歌唱祖国》"), { view: "work", work: "歌唱祖国" });
+});
+
+t("练唱码：课页规整网址时保留 ?student=1（已印出的二维码要继续能用）", () => {
+  const route = parseRoute("#/lesson/g7s1/%E6%AD%8C%E5%94%B1%E7%A5%96%E5%9B%BD", "?student=1");
+  assert.deepEqual(route, { view: "lesson", book: "g7s1", work: "歌唱祖国" });
+  assert.equal(studentSearch(route, "?student=1"), "?student=1");
+  assert.equal(studentSearch({ view: "lesson", work: "歌唱祖国" }, "?student=1&from=singlemessage"), "?student=1");
+});
+
+t("练唱码：其他参数、非课页和 student≠1 都不保留", () => {
+  assert.equal(studentSearch({ view: "lesson", work: "歌唱祖国" }, ""), "");
+  assert.equal(studentSearch({ view: "lesson", work: "歌唱祖国" }, "?student=0"), "");
+  assert.equal(studentSearch({ view: "lesson", work: "歌唱祖国" }, "?view=lesson&work=歌唱祖国"), "");
+  assert.equal(studentSearch({ view: "records", book: "g7s1" }, "?student=1"), "");
+  assert.equal(studentSearch(HOME_ROUTE, "?student=1"), "");
 });
 
 t("旧链接兼容：未知 view 回退 home", () => {

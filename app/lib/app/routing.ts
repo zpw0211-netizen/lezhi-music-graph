@@ -111,6 +111,14 @@ export function parseRoute(hash: string, search = ""): AppRoute {
   return buildRoute(view, detail ?? undefined);
 }
 
+/**
+ * 练唱码（?student=1#/lesson/…）打开的课页要把 ?student=1 留在网址里：学生卡在课页
+ * 按需加载后才读它，刷新也要仍是学生卡。只保留这一个参数，旧 ?view=… 等照样规整掉。
+ */
+export function studentSearch(route: AppRoute, search: string): string {
+  return route.view === "lesson" && new URLSearchParams(search).get("student") === "1" ? "?student=1" : "";
+}
+
 /** The hash for a page ("" for the home page). */
 export function formatRoute(route: AppRoute): string {
   if (route.view === "home") return "";
